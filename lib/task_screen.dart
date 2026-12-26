@@ -12,6 +12,8 @@ import 'assistant_rings.dart';
 import 'main.dart';
 import 'reminder_format.dart';
 import 'reminders.dart';
+import 'study.dart';
+import 'study_panel.dart';
 import 'task_files.dart';
 import 'task_input.dart';
 import 'task_progress.dart';
@@ -95,6 +97,21 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   late final DailyTaskProgress _progress = _repository.loadProgress();
+  late final _study = StudyTimer(
+    _repository.loadSetting('study'),
+    onSave: (value) =>
+        unawaited(_repository.saveSetting('study', value).catchError((_) {})),
+    onSchedule: (endsAt, resting) =>
+        unawaited(_reminders.scheduleStudy(endsAt, resting: resting)),
+    onFinished: (wasResting) {
+      if (mounted) {
+        _message(wasResting ? 'Break over' : 'Focus done. Time for a break.');
+      }
+    },
+  );
+  late DateTime? _graduation = DateTime.tryParse(
+    '${_repository.loadSetting('graduation')}',
+  );
   late final StreamSubscription<String> _opened;
   late final Timer _syncTimer;
 
@@ -129,6 +146,8 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     unawaited(_unsubscribe());
     // Signed out: this account's reminders must not appear for the next one.
     unawaited(_reminders.update(const []));
+    if (_study.running) _study.pause();
+    _study.dispose();
     _confetti.dispose();
     _search.dispose();
     _searchFocus.dispose();
@@ -460,6 +479,27 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     if (mounted) await _synchronize();
   }
 
+  Future<void> _startStudy() async {
+    _study.toggleOpen();
+    if (_study.open && _reminders.isSupported) {
+      await _reminders.requestPermission();
+    }
+  }
+
+  Future<void> _pickGraduation() async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      helpText: 'Graduation date',
+      initialDate: _graduation ?? now,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted) return;
+    setState(() => _graduation = date);
+    await _repository.saveSetting('graduation', date.toIso8601String());
+  }
+
   Future<void> _testNotification() async {
     try {
       await _reminders.test();
@@ -514,6 +554,9 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                                   ),
                                   onView: _changeView,
                                   onNewTask: _edit,
+                                  study: _study,
+                                  onStudy: _startStudy,
+                                  graduation: _graduation,
                                 ),
                                 Expanded(child: list),
                               ],
@@ -637,9 +680,22 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                       spacing: 14,
                       children: [
                         _Goal(completed: _progress.completedOn(now), size: 84),
-                        const _GoalCaption(),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.only(left: 8, bottom: 6),
+                                child: _GoalCaption(),
+                              ),
+                              SemesterCard(now: now, graduation: _graduation),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    _StudyButton(timer: _study, onPressed: _startStudy),
                     const SizedBox(height: 16),
                   ],
                   Row(
@@ -693,6 +749,10 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                               value: _testNotification,
                               child: const Text('Send a test notification'),
                             ),
+                          PopupMenuItem(
+                            value: _pickGraduation,
+                            child: const Text('Set graduation date'),
+                          ),
                           PopupMenuItem(
                             value: pb.authStore.clear,
                             child: const Text('Sign out'),
@@ -794,6 +854,9 @@ class _Sidebar extends StatelessWidget {
     required this.completed,
     required this.onView,
     required this.onNewTask,
+    required this.study,
+    required this.onStudy,
+    required this.graduation,
   });
 
   final TaskView view;
@@ -801,6 +864,9 @@ class _Sidebar extends StatelessWidget {
   final int completed;
   final ValueChanged<TaskView> onView;
   final VoidCallback onNewTask;
+  final StudyTimer study;
+  final VoidCallback onStudy;
+  final DateTime? graduation;
 
   @override
   Widget build(BuildContext context) {
@@ -852,28 +918,75 @@ class _Sidebar extends StatelessWidget {
                 ),
               ),
             ),
-          const SizedBox(height: 22),
+          _StudyButton(timer: study, onPressed: onStudy),
           Expanded(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  children: [
-                    _Goal(completed: completed),
-                    const SizedBox(height: 10),
-                    const _GoalCaption(),
-                  ],
-                ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(top: 22),
+              child: Column(
+                children: [
+                  ListenableBuilder(
+                    listenable: study,
+                    builder: (_, _) => _Goal(
+                      completed: completed,
+                      size: study.open ? 100 : 148,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const _GoalCaption(),
+                ],
               ),
             ),
           ),
+          const Divider(color: HaloColors.glassLine, height: 25),
+          SemesterCard(now: DateTime.now(), graduation: graduation),
+          const SizedBox(height: 4),
           const SizedBox(height: 12),
           _NewTaskButton(onPressed: onNewTask),
         ],
       ),
     );
   }
+}
+
+/// Turns study mode on, and shows its timer while it is.
+class _StudyButton extends StatelessWidget {
+  const _StudyButton({required this.timer, required this.onPressed});
+  final StudyTimer timer;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: timer,
+    builder: (context, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextButton(
+          key: const ValueKey('study'),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            foregroundColor: timer.open ? HaloColors.text : HaloColors.muted,
+          ),
+          onPressed: onPressed,
+          child: Row(
+            children: [
+              const Icon(Icons.timer_outlined, size: 18),
+              const SizedBox(width: 10),
+              const Expanded(child: Text('Study')),
+              Icon(
+                timer.open ? Icons.expand_less : Icons.expand_more,
+                size: 18,
+              ),
+            ],
+          ),
+        ),
+        if (timer.open)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: StudyPanel(timer: timer),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Today's completed tasks as a ring that fills towards the daily goal.

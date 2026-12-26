@@ -101,6 +101,16 @@
       <symbol id="i-send" viewBox="0 0 24 24">
         <path d="M12 19V5M6 11l6-6 6 6" />
       </symbol>
+      <symbol id="i-timer" viewBox="0 0 24 24">
+        <circle cx="12" cy="13.5" r="7.5" />
+        <path d="M12 9.5v4l2.5 1.5M9.5 3h5" />
+      </symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24">
+        <path d="M5 12a7.5 7.5 0 1 0 2.5-5.6L4.5 9M4.5 4v5h5" />
+      </symbol>
+      <symbol id="i-skip" viewBox="0 0 24 24">
+        <path d="m6 5 9 7-9 7zM18 5v14" />
+      </symbol>
       <symbol id="i-calendar" viewBox="0 0 24 24">
         <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
         <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
@@ -164,6 +174,51 @@
             ><span>Completed</span>
           </button>
         </nav>
+        <button
+          class="study-toggle"
+          data-study
+          aria-expanded="false"
+          aria-controls="study"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-timer" /></svg
+          >Study
+        </button>
+        <section id="study" class="study" aria-label="Study timer" hidden>
+          <h2 id="study-phase"></h2>
+          <strong id="study-time" role="timer"></strong>
+          <div class="study-actions">
+            <button id="study-start" class="primary"></button
+            ><button
+              id="study-reset"
+              class="icon-button"
+              aria-label="Start over"
+              title="Start over"
+            >
+              <svg class="icon" aria-hidden="true">
+                <use href="#i-reset" />
+              </svg></button
+            ><button id="study-skip" class="icon-button">
+              <svg class="icon" aria-hidden="true"><use href="#i-skip" /></svg>
+            </button>
+          </div>
+          <div id="study-lengths" class="study-lengths">
+            <label
+              >Focus min<input
+                id="study-focus"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max="180" /></label
+            ><label
+              >Break min<input
+                id="study-rest"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max="60"
+            /></label>
+          </div>
+        </section>
         <div
           id="progress"
           class="goal"
@@ -186,6 +241,16 @@
             <span id="progress-count"></span>
           </div>
           <span>Tasks done today</span>
+        </div>
+        <div class="semester">
+          <strong id="semester-title"></strong>
+          <span id="semester-detail"></span>
+          <progress
+            id="semester-progress"
+            max="1"
+            aria-label="Semester progress"
+          ></progress>
+          <span id="graduation-left"></span>
         </div>
       </header>
       <main class="workspace">
@@ -212,6 +277,16 @@
             >
               <svg class="icon" aria-hidden="true">
                 <use href="#i-sync" />
+              </svg></button
+            ><button
+              class="icon-button study-icon"
+              data-study
+              aria-label="Study timer"
+              aria-expanded="false"
+              aria-controls="study"
+            >
+              <svg class="icon" aria-hidden="true">
+                <use href="#i-timer" />
               </svg></button
             ><button
               id="settings"
@@ -438,6 +513,12 @@
             Send a test
           </button>
         </div>
+        <h3>Graduation</h3>
+        <label
+          ><span class="sr-only">Graduation date</span
+          ><input id="graduation" type="date"
+        /></label>
+        <p class="hint">Adds a countdown under the semester. Optional.</p>
         <h3>Google Calendar</h3>
         <p class="muted">
           Connect a Google <strong>Web application</strong> OAuth client to read

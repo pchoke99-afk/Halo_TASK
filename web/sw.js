@@ -10,6 +10,8 @@ const SHELL = [
   "/src/files.js",
   "/src/push.js",
   "/src/reminders.js",
+  "/src/semester.js",
+  "/src/study.js",
   "/apple-touch-icon.png",
   "/icon.svg",
   "/icon-192.png",

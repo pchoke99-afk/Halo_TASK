@@ -3,6 +3,8 @@ import { FileStore, MAX_FILES, MAX_FILE_BYTES, isImage } from "./files.js";
 import { Push } from "./push.js";
 import { formatReminder, reminderPresets } from "./reminders.js";
 import { Calendar } from "./calendar.js";
+import { graduationCountdown, semesterCountdown } from "./semester.js";
+import { StudyTimer } from "./study.js";
 import {
   BrowserSessionStore,
   browserStorage,
@@ -110,6 +112,7 @@ function saveSession(session, remember = browserSession.remember) {
 
 function logout() {
   commitDelete();
+  study.pause();
   const signedOutUser = state.session?.record?.id;
   state.epoch++;
   for (const controller of requestControllers) controller.abort();
@@ -323,6 +326,95 @@ function renderSync() {
   $("#sync").disabled = state.syncing;
   $("#sync").toggleAttribute("data-busy", state.syncing);
 }
+/* Study mode. It belongs to this device, not to the account. */
+const STUDY_KEY = "halo-study";
+const GRADUATION_KEY = "halo-graduation";
+function readLocal(key) {
+  try {
+    return localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+function savedStudy() {
+  try {
+    return JSON.parse(readLocal(STUDY_KEY));
+  } catch {
+    return null;
+  }
+}
+const study = new StudyTimer(savedStudy(), {
+  onSave: (value) => {
+    try {
+      localStorage.setItem(STUDY_KEY, JSON.stringify(value));
+    } catch {
+      // The timer still works until this page closes.
+    }
+    renderStudy();
+  },
+  onFinished: (wasResting) => {
+    const text = wasResting ? "Break over" : "Focus done. Time for a break.";
+    toast(text);
+    chime();
+    if (document.hidden && globalThis.Notification?.permission === "granted")
+      navigator.serviceWorker?.ready
+        .then((worker) =>
+          worker.showNotification("Halo", {
+            body: text,
+            tag: "study",
+            icon: "/icon-192.png",
+          }),
+        )
+        .catch(() => {});
+  },
+});
+let sound;
+function chime() {
+  if (sound?.state !== "running") return;
+  const tone = sound.createOscillator();
+  const volume = sound.createGain();
+  tone.frequency.value = 660;
+  volume.gain.setValueAtTime(0.2, sound.currentTime);
+  volume.gain.exponentialRampToValueAtTime(0.001, sound.currentTime + 1.2);
+  tone.connect(volume).connect(sound.destination);
+  tone.start();
+  tone.stop(sound.currentTime + 1.2);
+}
+function renderStudy() {
+  $("#study").hidden = !study.open;
+  for (const toggle of document.querySelectorAll("[data-study]"))
+    toggle.setAttribute("aria-expanded", String(study.open));
+  $("#study").classList.toggle("resting", study.resting);
+  $("#study-phase").textContent = study.resting ? "Break" : "Focus";
+  $("#study-time").textContent = study.label;
+  $("#study-start").textContent = study.running
+    ? "Pause"
+    : study.fresh
+      ? "Start"
+      : "Resume";
+  $("#study-reset").disabled = study.fresh && !study.resting;
+  const skip = study.resting ? "Skip break" : "Skip to break";
+  $("#study-skip").setAttribute("aria-label", skip);
+  $("#study-skip").title = skip;
+  $("#study-lengths").hidden = !study.fresh;
+  for (const name of ["focus", "rest"]) {
+    const input = $(`#study-${name}`);
+    if (input !== document.activeElement) input.value = study[name];
+  }
+}
+function renderSemester() {
+  const now = new Date();
+  const { title, detail, progress } = semesterCountdown(now);
+  $("#semester-title").textContent = title;
+  $("#semester-detail").textContent = detail;
+  $("#semester-progress").hidden = !progress;
+  $("#semester-progress").value = progress;
+  $("#graduation-left").textContent = graduationCountdown(
+    readLocal(GRADUATION_KEY),
+    now,
+  );
+}
+
 function setBadge(count) {
   // Shows the number of open tasks on the Home Screen or Dock icon.
   const update = count
@@ -332,10 +424,12 @@ function setBadge(count) {
 }
 function renderProgress() {
   if (!state.store) return;
+  renderSemester();
   const { completed, goal } = state.store.dailyProgress();
+  const width = matchMedia("(max-width: 760px)").matches ? "short" : "long";
   $("#today").textContent = new Intl.DateTimeFormat(undefined, {
-    weekday: "long",
-    month: "long",
+    weekday: width,
+    month: width,
     day: "numeric",
   }).format(new Date());
   const bar = $("#progress");
@@ -1156,6 +1250,7 @@ function readClientId() {
 }
 function openSettings() {
   $("#google-client-id").value = readClientId();
+  $("#graduation").value = readLocal(GRADUATION_KEY);
   $("#oauth-origin").textContent = location.origin;
   renderPush();
   $("#pending-summary").textContent =
@@ -1246,6 +1341,32 @@ $("#logout").addEventListener("click", async () => {
   logout();
 });
 $("#sync").addEventListener("click", syncTasks);
+for (const toggle of document.querySelectorAll("[data-study]"))
+  toggle.addEventListener("click", () => study.toggleOpen());
+$("#study-start").addEventListener("click", () => {
+  if (study.running) return study.pause();
+  // Browsers allow sound only after a tap.
+  sound ??= globalThis.AudioContext && new AudioContext();
+  sound?.resume().catch(() => {});
+  study.start();
+});
+$("#study-reset").addEventListener("click", () => study.reset());
+$("#study-skip").addEventListener("click", () => study.skip());
+for (const name of ["focus", "rest"]) {
+  const input = $(`#study-${name}`);
+  input.addEventListener("input", () =>
+    study.setLengths({ [name]: input.valueAsNumber }),
+  );
+  input.addEventListener("blur", () => {
+    input.value = study[name];
+  });
+}
+setInterval(() => {
+  if (!study.running) return;
+  study.tick();
+  if (!document.hidden) renderStudy();
+}, 1000);
+renderStudy();
 $("#add-task").addEventListener("click", () => editTask());
 $("#task-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1414,6 +1535,8 @@ $("#settings-form").addEventListener("submit", async (event) => {
   }
   try {
     localStorage.setItem("sync-task-google-client-id", id);
+    localStorage.setItem(GRADUATION_KEY, $("#graduation").value);
+    renderSemester();
   } catch {
     toast("Browser storage is unavailable.");
     return;

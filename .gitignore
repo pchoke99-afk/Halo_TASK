@@ -38,10 +38,10 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
+# Finished apps, private notes and local drafts
+/release/
+/private/
+/.swarm/
 
 # Widget Preview related
 .widget_preview/

@@ -232,7 +232,11 @@ input[type="checkbox"] {
   position: sticky;
   top: 0;
   height: 100dvh;
-  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  /* Keeps clear of the New task button. */
+  padding: 16px 12px calc(var(--bottom) + 56px);
   background: #0b0f18cc;
   border-right: 1px solid var(--glass-line);
 }
@@ -268,11 +272,109 @@ input[type="checkbox"] {
   background: var(--glass-line);
   color: var(--text);
 }
+.study-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 0 8px;
+  color: var(--muted);
+}
+[data-study][aria-expanded="true"] {
+  color: var(--text);
+}
+.study-icon {
+  display: none;
+}
+.study {
+  margin-top: 6px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--glass-line);
+  border-radius: 12px;
+  background: var(--glass);
+}
+@media (min-width: 761px) {
+  .sidebar:has(.study:not([hidden])) .goal {
+    --ring: 100px;
+  }
+}
+.study h2 {
+  font-size: 13px;
+  color: var(--accent);
+}
+.study.resting h2 {
+  color: var(--good);
+}
+#study-time {
+  display: block;
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.study-actions,
+.study-lengths {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.study-actions .primary {
+  flex: 1;
+}
+.study-lengths {
+  gap: 8px;
+}
+.study-lengths label {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.study-lengths input {
+  color: var(--text);
+}
+.semester {
+  display: grid;
+  gap: 1px;
+  margin-top: auto;
+  padding: 14px 8px 0;
+  border-top: 1px solid var(--glass-line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.semester strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.semester span:empty {
+  display: none;
+}
+.semester progress {
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  margin: 6px 0;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--glass-line);
+}
+.semester progress::-webkit-progress-bar {
+  background: transparent;
+}
+.semester progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.semester progress::-moz-progress-bar {
+  background: var(--accent);
+}
 .goal {
   display: grid;
   justify-items: center;
   gap: 10px;
-  margin-top: 24px;
+  margin: 24px 0;
   color: var(--muted);
   font-size: 13px;
 }
@@ -1032,6 +1134,8 @@ legend {
   }
   .brand,
   #sync,
+  .study-toggle,
+  .semester progress,
   .views :is(.icon, b),
   .goal > span,
   .ring strong,
@@ -1054,9 +1158,13 @@ legend {
     -webkit-mask-image: linear-gradient(#000 50%, #0000 78%);
   }
   .page-heading {
+    order: -1;
     position: relative;
     align-items: center;
     min-height: 60px;
+  }
+  .page-heading p {
+    white-space: nowrap;
   }
   .page-heading h1 {
     font-size: 30px;
@@ -1066,7 +1174,7 @@ legend {
     gap: 0;
     margin-right: 62px;
   }
-  .goal {
+  .sidebar .goal {
     --ring: 52px;
     position: absolute;
     top: calc(env(safe-area-inset-top) + 18px);
@@ -1122,6 +1230,31 @@ legend {
   }
   .empty.all-done {
     display: block;
+  }
+  .study-icon {
+    display: inline-grid;
+  }
+  .study {
+    order: 1;
+    margin-top: 12px;
+    padding: 12px 16px 16px;
+  }
+  /* One quiet line, so the list stays the focus. */
+  .semester {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    margin: 2px 0 0;
+    padding: 0;
+    border: 0;
+    font-size: 14px;
+  }
+  .semester strong {
+    font-weight: 500;
+    color: var(--muted);
+  }
+  #semester-detail {
+    display: none;
   }
   .views {
     order: 1;

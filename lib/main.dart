@@ -269,6 +269,11 @@ class TaskRepository {
   DailyTaskProgress loadProgress() =>
       DailyTaskProgress(_cacheBox.get(_progressKey));
 
+  // Study mode and the graduation date belong to this computer.
+  Object? loadSetting(String name) => _cacheBox.get('setting:$name');
+  Future<void> saveSetting(String name, Object? value) =>
+      _cacheBox.put('setting:$name', value);
+
   Future<void> saveProgress(DailyTaskProgress progress) =>
       _cacheBox.put(_progressKey, progress.toMap());
 

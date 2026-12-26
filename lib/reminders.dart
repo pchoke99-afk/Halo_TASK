@@ -125,6 +125,28 @@ class ReminderScheduler {
     }
   }
 
+  static const _studyId = 2;
+
+  /// Announces the end of a study phase, or cancels that when [endsAt] is null.
+  Future<void> scheduleStudy(DateTime? endsAt, {required bool resting}) =>
+      _queue = _queue
+          .then((_) async {
+            if (!await _initialize()) return;
+            await _plugin.cancel(id: _studyId);
+            if (endsAt == null || !endsAt.isAfter(DateTime.now())) return;
+            await _plugin.zonedSchedule(
+              id: _studyId,
+              title: resting ? 'Break over' : 'Focus done',
+              body: resting ? 'Ready for the next round?' : 'Time for a break.',
+              scheduledDate: tz.TZDateTime.from(endsAt, tz.UTC),
+              notificationDetails: _details,
+              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            );
+          })
+          .catchError((Object error) {
+            debugPrint('Could not schedule the study timer: $error');
+          });
+
   Future<void> test() async {
     if (!await requestPermission()) {
       throw StateError('Notifications are off for Halo in system settings.');

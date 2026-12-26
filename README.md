@@ -2,40 +2,49 @@
 
 A task manager for desktop and browsers, synchronized through PocketBase. Halo helps create and update tasks using a self-hosted Ollama chatbot; changes are proposed for review and require confirmation before saving.
 
-## iPhone and browser app
+Tasks can hold screenshots and files, and reminders arrive as notifications. Attachments, and reminders on iPhone, need a [one-time server update](docs/WEB.md#attachments-and-reminders).
 
-The iPhone version is now an **HTML/JavaScript web app** in `web/`. Open it in Safari or add it to your Home Screen, with no iOS signing or seven-day renewal. Native iOS source has been retired; desktop apps remain available.
+| Folder | What it is |
+| --- | --- |
+| `lib/`, `macos/`, `windows/`, `test/` | Mac and Windows app (Flutter) |
+| `web/` | iPhone and browser app |
+| `backend/` | Halo assistant service |
+| `notifier/` | iPhone and browser notifications |
+| `pb_migrations/` | Database updates |
+| `docs/` | Setup guides |
+| `release/` | Finished builds from `./build.sh`; not in Git |
 
-[Browser setup, private Ubuntu hosting, and Google Calendar](docs/WEB.md).
+## Build
 
-Tasks can hold screenshots and files, and reminders arrive as notifications on Mac, Windows, and iPhone. These need a [one-time server update](docs/WEB.md#attachments-and-reminders).
-
-## Windows download
-
-[Download a Windows build from GitHub Actions](https://github.com/pchoke99-afk/Halo_TASK/actions/workflows/windows.yml).
-
-Choose a successful **Desktop builds** run, download **Sync-Task-Windows-x64** under Artifacts, and extract both ZIP layers. Keep the executable, DLLs, and `data` folder together. While this work is on its feature branch, select `feature/ai-assistant-sahur`.
-
-[Windows setup and server connection](docs/WINDOWS.md) covers Tailscale, the SSH tunnel, Google Calendar, prerequisites, and building locally. Windows builds are produced on a Windows runner. Mac and Windows provide microphone dictation and pasted-image OCR using their native local services.
-
-## Desktop development
-
-Use Flutter **3.47.2** (Dart 3.13.2) and the platform's native build tools.
+Use Flutter **3.47.2** and Node.js **22** or later. On the Mac, this builds everything ready to install or deploy into `release/`:
 
 ```sh
-flutter pub get
+./build.sh
+```
+
+Windows builds come from the [Desktop builds](https://github.com/pchoke99-afk/Halo_TASK/actions/workflows/windows.yml) workflow; see [Windows setup](docs/WINDOWS.md). iPhone and server setup is in [the web guide](docs/WEB.md).
+
+## Study mode and the semester countdown
+
+**Study** opens a focus and break timer with lengths you choose. On Mac and Windows the system announces the end even if Halo is hidden. A phone can only do so while Halo is on screen. Settings are kept per device.
+
+The countdown covers Rutgers–New Brunswick fall and spring semesters through Spring 2029. When [Rutgers](https://scheduling.rutgers.edu/academic-calendar/) publishes changes, update both `lib/semester.dart` and `web/src/semester.js`.
+
+## Development
+
+```sh
 flutter analyze
 flutter test
 flutter run -d macos --dart-define=AI_BACKEND_URL=http://127.0.0.1:18080
 ```
 
-Run the AI tunnel in a separate terminal:
+The assistant is reached through an SSH tunnel, which must be running:
 
 ```sh
 ssh -N -L 18080:127.0.0.1:8080 n8@100.117.123.116
 ```
 
-The default PocketBase address is `http://100.117.123.116:8090`, reachable through your Tailscale network. `POCKETBASE_URL` and `AI_BACKEND_URL` can be overridden with Flutter `--dart-define` arguments. The AI endpoint must be HTTPS or local loopback HTTP.
+The default PocketBase address is `http://100.117.123.116:8090`, reachable through your Tailscale network. Override `POCKETBASE_URL` and `AI_BACKEND_URL` with `--dart-define`. The AI endpoint must be HTTPS or local loopback HTTP.
 
 ## Assistant and Calendar
 
@@ -73,6 +82,5 @@ python3 -m unittest discover -s tests
 Backend tests isolate fake task data and temporary history. Real PocketBase integration checks require an explicitly configured disposable test instance. `backend/smoke_ollama.py` checks a real local model against synthetic tasks without connecting to production PocketBase.
 
 - [Deployment and migration guidance](docs/AI_DEPLOYMENT.md)
-- [Implementation status](docs/IMPLEMENTATION_STATUS.md)
 - [iPhone browser app and hosting](docs/WEB.md)
 - [Flutter Windows packaging](https://docs.flutter.dev/platform-integration/windows/building)

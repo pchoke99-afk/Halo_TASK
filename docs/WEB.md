@@ -1,6 +1,6 @@
 # iPhone and browser access
 
-The native iOS target has been retired. `web/` is a standalone HTML, CSS, and JavaScript app; it does not require Flutter, an Apple Developer subscription, certificates, or periodic re-signing. Mac, Windows, Android, and Linux source remain available.
+The native iOS target has been retired. `web/` is a standalone HTML, CSS, and JavaScript app; it does not require Flutter, an Apple Developer subscription, certificates, or periodic re-signing. The Mac and Windows apps are built with Flutter.
 
 The web app connects to the **same existing PocketBase tasks and Python/Ollama assistant**. It includes task creation/editing/completion/deletion with undo, search, screenshots and files, reminders, offline edits, conversation history, and explicit AI proposal approval.
 
