@@ -6,6 +6,9 @@ abstract final class HaloColors {
   static const panel = Color(0xFF111215);
   static const raised = Color(0xFF191B1F);
   static const line = Color(0xFF24262B);
+  static const glass = Color(0xC70D111A);
+  static const glassActive = Color(0xE0182031);
+  static const glassLine = Color(0x24A9C4F5);
   static const lineStrong = Color(0xFF363940);
   static const text = Color(0xFFE8E9EC);
   static const muted = Color(0xFF9B9EA7);

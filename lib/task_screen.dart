@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:confetti/confetti.dart';
 import 'package:file_selector/file_selector.dart';
@@ -497,7 +498,9 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
               final list = _list(visible.toList(), wide);
               return Stack(
                 children: [
+                  const Positioned.fill(child: HaloBackdrop()),
                   Scaffold(
+                    backgroundColor: Colors.transparent,
                     body: SafeArea(
                       child: wide
                           ? Row(
@@ -630,7 +633,13 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                       onSelectionChanged: (value) => _changeView(value.single),
                     ),
                     const SizedBox(height: 16),
-                    _Goal(completed: _progress.completedOn(now)),
+                    Row(
+                      spacing: 14,
+                      children: [
+                        _Goal(completed: _progress.completedOn(now), size: 84),
+                        const _GoalCaption(),
+                      ],
+                    ),
                     const SizedBox(height: 16),
                   ],
                   Row(
@@ -661,6 +670,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                           onChanged: (_) => setState(() {}),
                           decoration: const InputDecoration(
                             hintText: 'Search',
+                            fillColor: HaloColors.glass,
                             prefixIcon: Icon(Icons.search, size: 17),
                             prefixIconConstraints: BoxConstraints(minWidth: 34),
                             contentPadding: EdgeInsets.symmetric(vertical: 9),
@@ -733,13 +743,19 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                 sliver: SliverList.builder(
                   itemCount: group.tasks.length + 1,
                   itemBuilder: (context, index) {
-                    if (index == 0) return _GroupHeader(group);
+                    if (index == 0) {
+                      return group.name.isEmpty
+                          ? const SizedBox.shrink()
+                          : _GroupHeader(group);
+                    }
                     final task = group.tasks[index - 1];
                     return _TaskRow(
                       key: ValueKey(task.id),
                       task: task,
                       files: _filesByTask[task.id] ?? const [],
                       now: now,
+                      first: index == 1,
+                      last: index == group.tasks.length,
                       readFile: (file) => _files.read(file, preview: true),
                       onOpenFile: _openFile,
                       onChanged: (value) => _setCompleted(task, value),
@@ -792,8 +808,8 @@ class _Sidebar extends StatelessWidget {
       width: 232,
       padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
       decoration: const BoxDecoration(
-        color: HaloColors.panel,
-        border: Border(right: BorderSide(color: HaloColors.line)),
+        color: Color(0xCC0B0F18),
+        border: Border(right: BorderSide(color: HaloColors.glassLine)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -816,7 +832,7 @@ class _Sidebar extends StatelessWidget {
               child: TextButton(
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  backgroundColor: item == view ? HaloColors.raised : null,
+                  backgroundColor: item == view ? HaloColors.glassLine : null,
                   foregroundColor: item == view
                       ? HaloColors.text
                       : HaloColors.muted,
@@ -837,11 +853,22 @@ class _Sidebar extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 22),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: _Goal(completed: completed),
+          Expanded(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  children: [
+                    _Goal(completed: completed),
+                    const SizedBox(height: 10),
+                    const _GoalCaption(),
+                  ],
+                ),
+              ),
+            ),
           ),
-          const Spacer(),
+          const SizedBox(height: 12),
           _NewTaskButton(onPressed: onNewTask),
         ],
       ),
@@ -849,46 +876,91 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
+/// Today's completed tasks as a ring that fills towards the daily goal.
 class _Goal extends StatelessWidget {
-  const _Goal({required this.completed});
+  const _Goal({required this.completed, this.size = 148});
   final int completed;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     const goal = DailyTaskProgress.goal;
     final met = completed >= goal;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          met
-              ? 'Goal met, $completed done today'
-              : '$completed of $goal done today',
-          style: const TextStyle(color: HaloColors.muted, fontSize: 13),
-        ),
-        const SizedBox(height: 7),
-        Row(
-          spacing: 4,
-          children: [
-            for (var step = 0; step < goal; step++)
-              Expanded(
-                child: Container(
-                  height: 4,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(2),
-                    color: met
-                        ? HaloColors.good
-                        : step < completed
-                        ? HaloColors.accent
-                        : HaloColors.lineStrong,
+    return Semantics(
+      label: 'Daily goal',
+      value: '$completed of $goal done today',
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: math.min(completed / goal, 1)),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 500),
+        curve: Curves.easeOutCubic,
+        builder: (context, value, _) => CustomPaint(
+          painter: _GoalPainter(value, met: met),
+          child: SizedBox.square(
+            dimension: size,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${(value * 100).round()}%',
+                  style: TextStyle(
+                    fontSize: size * .17,
+                    height: 1.15,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-          ],
+                Text(
+                  '$completed/$goal',
+                  style: TextStyle(
+                    fontSize: math.max(size * .09, 11),
+                    fontWeight: FontWeight.w600,
+                    color: HaloColors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ],
+      ),
     );
   }
+}
+
+class _GoalCaption extends StatelessWidget {
+  const _GoalCaption();
+
+  @override
+  Widget build(BuildContext context) => const Text(
+    'Tasks done today',
+    style: TextStyle(color: HaloColors.muted, fontSize: 13),
+  );
+}
+
+class _GoalPainter extends CustomPainter {
+  const _GoalPainter(this.value, {required this.met});
+  final double value;
+  final bool met;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final width = size.shortestSide * .17;
+    final ring = (Offset.zero & size).deflate(width / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..color = const Color(0x24A9C4F5);
+    canvas.drawOval(ring, paint);
+    if (value <= 0) return;
+    paint
+      ..color = met ? HaloColors.good : HaloColors.accent
+      ..strokeCap = value < 1 ? StrokeCap.round : StrokeCap.butt;
+    canvas.drawArc(ring, -math.pi / 2, math.pi * 2 * value, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(_GoalPainter old) => old.value != value || old.met != met;
 }
 
 class _GroupHeader extends StatelessWidget {
@@ -898,29 +970,24 @@ class _GroupHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = group.name == 'Overdue' ? HaloColors.late : HaloColors.muted;
-    return Container(
-      padding: const EdgeInsets.only(bottom: 6),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: HaloColors.line)),
-      ),
-      child: group.name.isEmpty
-          ? null
-          : Text.rich(
-              TextSpan(
-                text: group.name,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: color,
-                ),
-                children: [
-                  TextSpan(
-                    text: '  ${group.tasks.length}',
-                    style: const TextStyle(fontWeight: FontWeight.w400),
-                  ),
-                ],
-              ),
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text.rich(
+        TextSpan(
+          text: group.name,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: color,
+          ),
+          children: [
+            TextSpan(
+              text: '  ${group.tasks.length}',
+              style: const TextStyle(fontWeight: FontWeight.w400),
             ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -931,6 +998,8 @@ class _TaskRow extends StatefulWidget {
     required this.task,
     required this.files,
     required this.now,
+    required this.first,
+    required this.last,
     required this.readFile,
     required this.onOpenFile,
     required this.onChanged,
@@ -941,6 +1010,8 @@ class _TaskRow extends StatefulWidget {
   final AppTask task;
   final List<TaskFile> files;
   final DateTime now;
+  final bool first;
+  final bool last;
   final Future<Uint8List> Function(TaskFile file) readFile;
   final ValueChanged<TaskFile> onOpenFile;
   final ValueChanged<bool> onChanged;
@@ -997,108 +1068,125 @@ class _TaskRowState extends State<_TaskRow> {
     ];
     final picture = widget.files.where((file) => file.isImage).firstOrNull;
     return Material(
-      color: _active ? const Color(0x0AFFFFFF) : Colors.transparent,
-      shape: const Border(bottom: BorderSide(color: HaloColors.line)),
+      color: _active ? HaloColors.glassActive : HaloColors.glass,
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(widget.first ? 12 : 0),
+        bottom: Radius.circular(widget.last ? 12 : 0),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.onOpen,
         onHover: (value) => setState(() => _active = value),
         onFocusChange: (value) => setState(() => _active = value),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 3, right: 2),
-              child: Semantics(
-                label: 'Complete ${task.title}',
-                child: Checkbox(
-                  value: done,
-                  shape: const CircleBorder(),
-                  side: const BorderSide(color: Color(0xFF6B6F7A), width: 1.5),
-                  activeColor: HaloColors.good,
-                  checkColor: HaloColors.background,
-                  onChanged: (value) => widget.onChanged(value ?? false),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: widget.last
+              ? null
+              : const BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: HaloColors.glassLine),
+                  ),
+                ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 3, right: 2),
+                child: Semantics(
+                  label: 'Complete ${task.title}',
+                  child: Checkbox(
+                    value: done,
+                    shape: const CircleBorder(),
+                    side: const BorderSide(
+                      color: Color(0xFF6B6F7A),
+                      width: 1.5,
+                    ),
+                    activeColor: HaloColors.good,
+                    checkColor: HaloColors.background,
+                    onChanged: (value) => widget.onChanged(value ?? false),
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          if (task.priority == TaskPriority.high)
-                            const WidgetSpan(
-                              alignment: PlaceholderAlignment.middle,
-                              child: Padding(
-                                padding: EdgeInsets.only(right: 6),
-                                child: Icon(
-                                  Icons.flag,
-                                  size: 15,
-                                  color: HaloColors.flag,
-                                  semanticLabel: 'High priority',
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            if (task.priority == TaskPriority.high)
+                              const WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Padding(
+                                  padding: EdgeInsets.only(right: 6),
+                                  child: Icon(
+                                    Icons.flag,
+                                    size: 15,
+                                    color: HaloColors.flag,
+                                    semanticLabel: 'High priority',
+                                  ),
                                 ),
                               ),
-                            ),
-                          TextSpan(text: task.title),
-                        ],
-                      ),
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: done || task.priority == TaskPriority.low
-                            ? HaloColors.muted
-                            : HaloColors.text,
-                        decoration: done ? TextDecoration.lineThrough : null,
-                      ),
-                    ),
-                    if (task.description.isNotEmpty)
-                      Text(
-                        task.description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: HaloColors.muted,
+                            TextSpan(text: task.title),
+                          ],
+                        ),
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: done || task.priority == TaskPriority.low
+                              ? HaloColors.muted
+                              : HaloColors.text,
+                          decoration: done ? TextDecoration.lineThrough : null,
                         ),
                       ),
-                    if (details.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Wrap(
-                          spacing: 12,
-                          runSpacing: 2,
-                          children: details,
+                      if (task.description.isNotEmpty)
+                        Text(
+                          task.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: HaloColors.muted,
+                          ),
                         ),
-                      ),
-                  ],
+                      if (details.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: Wrap(
+                            spacing: 12,
+                            runSpacing: 2,
+                            children: details,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            if (picture != null)
+              if (picture != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+                  child: FileThumbnail(
+                    key: ValueKey(picture.id),
+                    file: picture,
+                    size: const Size(56, 40),
+                    read: widget.readFile,
+                    onTap: () => widget.onOpenFile(picture),
+                  ),
+                ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
-                child: FileThumbnail(
-                  key: ValueKey(picture.id),
-                  file: picture,
-                  size: const Size(56, 40),
-                  read: widget.readFile,
-                  onTap: () => widget.onOpenFile(picture),
+                padding: const EdgeInsets.only(top: 4, left: 4),
+                child: Opacity(
+                  opacity: _active ? 1 : 0.35,
+                  child: IconButton(
+                    tooltip: 'Delete',
+                    onPressed: widget.onDelete,
+                    icon: const Icon(Icons.delete_outline),
+                  ),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.only(top: 4, left: 4),
-              child: Opacity(
-                opacity: _active ? 1 : 0.35,
-                child: IconButton(
-                  tooltip: 'Delete',
-                  onPressed: widget.onDelete,
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

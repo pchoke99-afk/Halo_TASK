@@ -339,20 +339,15 @@ function renderProgress() {
     day: "numeric",
   }).format(new Date());
   const bar = $("#progress");
-  const label =
-    completed >= goal
-      ? `Goal met, ${completed} done today`
-      : `${completed} of ${goal} done today`;
+  const share = Math.min(completed / goal, 1);
   bar.setAttribute("aria-valuemax", String(goal));
   bar.setAttribute("aria-valuenow", String(Math.min(completed, goal)));
-  bar.setAttribute("aria-valuetext", label);
-  bar.classList.toggle("met", completed >= goal);
-  $("#progress-label").textContent = label;
-  $("#progress-steps").replaceChildren(
-    ...Array.from({ length: goal }, (_, index) =>
-      element("i", index < completed ? "filled" : ""),
-    ),
-  );
+  bar.setAttribute("aria-valuetext", `${completed} of ${goal} done today`);
+  bar.classList.toggle("met", share === 1);
+  bar.classList.toggle("started", share > 0);
+  $("#progress-arc").style.strokeDashoffset = String(100 - share * 100);
+  $("#progress-percent").textContent = `${Math.round(share * 100)}%`;
+  $("#progress-count").textContent = `${completed}/${goal}`;
 }
 
 const views = {

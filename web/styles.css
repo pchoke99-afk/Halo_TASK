@@ -4,6 +4,8 @@
   --panel: #111215;
   --raised: #191b1f;
   --hover: #ffffff0a;
+  --glass: #0d111ac7;
+  --glass-line: #a9c4f524;
   --line: #24262b;
   --line-strong: #363940;
   --text: #e8e9ec;
@@ -14,6 +16,7 @@
   --flag: #f0b45c;
   --good: #7fd0a4;
   --sidebar: 232px;
+  --ring: 148px;
   --gutter: 16px;
   --bottom: max(16px, env(safe-area-inset-bottom));
   font-family:
@@ -230,8 +233,8 @@ input[type="checkbox"] {
   top: 0;
   height: 100dvh;
   padding: 16px 12px;
-  background: var(--panel);
-  border-right: 1px solid var(--line);
+  background: #0b0f18cc;
+  border-right: 1px solid var(--glass-line);
 }
 .brand {
   display: flex;
@@ -262,31 +265,84 @@ input[type="checkbox"] {
   font-variant-numeric: tabular-nums;
 }
 .views .selected {
-  background: var(--raised);
+  background: var(--glass-line);
   color: var(--text);
 }
 .goal {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
   margin-top: 24px;
-  padding: 0 8px;
   color: var(--muted);
   font-size: 13px;
 }
-.steps {
-  display: flex;
-  gap: 4px;
-  margin-top: 7px;
+.ring {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  width: var(--ring);
+  height: var(--ring);
+  font-size: calc(var(--ring) * 0.17);
+  line-height: 1.15;
 }
-.steps i {
-  flex: 1;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--line-strong);
+.ring strong {
+  color: var(--text);
 }
-.steps i.filled {
-  background: var(--accent);
+.ring span {
+  font-size: max(0.52em, 11px);
+  font-weight: 600;
 }
-.goal.met .steps i {
-  background: var(--good);
+.ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.ring circle {
+  fill: none;
+  stroke: var(--glass-line);
+  stroke-width: 25;
+}
+#progress-arc {
+  visibility: hidden;
+  stroke: var(--accent);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.5s ease-out;
+}
+.goal.started #progress-arc {
+  visibility: visible;
+}
+.goal.met #progress-arc {
+  stroke: var(--good);
+}
+
+/* The Halo artwork, large and dim, behind everything. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 62% 52%, #2f6bff4d, #2a7be01f 35%, #10204000 70%),
+    linear-gradient(135deg, #0a101c, #070a12);
+}
+.backdrop svg {
+  position: absolute;
+  left: 62%;
+  top: 52%;
+  width: calc(72vw + 72vh);
+  height: calc(72vw + 72vh);
+  transform: translate(-50%, -50%);
+  stroke-width: 2;
+  stroke-opacity: 0.4;
+}
+.backdrop .glow {
+  stroke-width: 30;
+  stroke-opacity: 0.2;
+  filter: blur(20px);
 }
 #add-task {
   position: fixed;
@@ -350,7 +406,7 @@ input[type="checkbox"] {
   min-height: 34px;
   margin: 0;
   padding-left: 32px;
-  background: var(--panel);
+  background: var(--glass);
   color: var(--text);
 }
 #sync[data-busy] .icon {
@@ -371,9 +427,7 @@ input[type="checkbox"] {
 .group-title {
   display: flex;
   gap: 8px;
-  margin: 24px 0 4px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line);
+  margin: 20px 4px 8px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -387,10 +441,22 @@ input[type="checkbox"] {
   display: flex;
   align-items: flex-start;
   gap: 4px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 4px;
+  background: var(--glass);
+}
+.task + .task {
+  border-top: 1px solid var(--glass-line);
+}
+.task:not(.task + .task) {
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+}
+.task:not(:has(+ .task)) {
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
 }
 .task:hover {
-  background: linear-gradient(var(--hover), var(--hover));
+  background: #182031e0;
 }
 .task-check {
   position: relative;
@@ -423,6 +489,9 @@ input[type="checkbox"] {
   stroke-width: 3;
   color: var(--bg);
   pointer-events: none;
+}
+.task-check input:not(:checked) + .icon {
+  visibility: hidden;
 }
 .task-open {
   flex: 1;
@@ -963,7 +1032,7 @@ legend {
     margin: 0;
     padding: 3px;
     border-radius: 10px;
-    background: var(--panel);
+    background: var(--glass);
   }
   .views button {
     justify-content: center;
@@ -976,15 +1045,11 @@ legend {
     margin: 0;
   }
   .goal {
+    --ring: 84px;
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-top: 12px;
-    padding: 0 2px;
-  }
-  .steps {
-    flex: 1;
-    margin: 0;
+    gap: 14px;
+    margin-top: 14px;
   }
   .workspace {
     padding: 16px var(--gutter) calc(var(--bottom) + 84px);

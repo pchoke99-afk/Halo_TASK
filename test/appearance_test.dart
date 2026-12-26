@@ -33,6 +33,19 @@ void main() {
     }
   });
 
+  testWidgets('Backdrop paints at any window shape without animating', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final size in [const Size(320, 900), const Size(1600, 600)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(const HaloBackdrop());
+      expect(tester.getSize(find.byType(HaloBackdrop)), size);
+      expect(tester.takeException(), isNull);
+      expect(tester.hasRunningAnimations, isFalse);
+    }
+  });
+
   testWidgets('Rings stop when idle and respect reduced motion', (
     tester,
   ) async {
