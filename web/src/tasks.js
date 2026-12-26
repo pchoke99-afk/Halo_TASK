@@ -5,7 +5,14 @@ const taskFields = [
   "priority",
   "is_completed",
   "completed_at",
+  "remind_at",
 ];
+
+/** PocketBase writes dates with a space, which Safari does not parse. */
+export function parseDate(value) {
+  const date = new Date(String(value ?? "").replace(" ", "T"));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
 
 export function newRecordId(cryptoProvider = globalThis.crypto) {
   const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -28,7 +35,31 @@ const localDay = (date) =>
   `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 
 function changedFieldsMatch(record, fields) {
-  return Object.entries(fields).every(([key, value]) => record[key] === value);
+  return Object.entries(fields).every(([key, value]) =>
+    key.endsWith("_at")
+      ? parseDate(value)?.getTime() === parseDate(record[key])?.getTime()
+      : record[key] === value,
+  );
+}
+
+/** Open tasks in the order they need attention, plus today's completions. */
+export function groupTasks(tasks, now = new Date()) {
+  const groups = { overdue: [], today: [], tasks: [], upcoming: [], done: [] };
+  const byReminder = (a, b) => parseDate(a.remind_at) - parseDate(b.remind_at);
+  for (const task of tasks) {
+    const reminder = parseDate(task.remind_at);
+    if (task.is_completed) {
+      const completed = parseDate(task.completed_at);
+      if (completed && localDay(completed) === localDay(now))
+        groups.done.push(task);
+    } else if (!reminder) groups.tasks.push(task);
+    else if (reminder <= now) groups.overdue.push(task);
+    else if (localDay(reminder) === localDay(now)) groups.today.push(task);
+    else groups.upcoming.push(task);
+  }
+  for (const name of ["overdue", "today", "upcoming"])
+    groups[name].sort(byReminder);
+  return groups;
 }
 
 /** User-partitioned offline edits. Failed writes stay queued; creates use stable IDs. */

@@ -1,0 +1,23 @@
+services:
+  notifier:
+    build: .
+    restart: unless-stopped
+    environment:
+      POCKETBASE_URL: ${POCKETBASE_URL:-http://100.117.123.116:8090}
+      # Push services contact this address if something goes wrong. Optional.
+      VAPID_CONTACT: ${VAPID_CONTACT:-mailto:halo@example.com}
+    ports:
+      - "127.0.0.1:8082:8080"
+    volumes:
+      # Holds the signing key and device subscriptions. Deleting it turns notifications off everywhere.
+      - notifier-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 64
+volumes:
+  notifier-data:

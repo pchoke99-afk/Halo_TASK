@@ -31,14 +31,85 @@
     <script type="module" src="./src/app.js"></script>
   </head>
   <body>
+    <svg width="0" height="0" class="sprite" aria-hidden="true">
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="m5 12.5 4.5 4.5L19 7.5" />
+      </symbol>
+      <symbol id="i-list" viewBox="0 0 24 24">
+        <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+      </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24">
+        <path
+          d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"
+        />
+      </symbol>
+      <symbol id="i-done" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="m8.5 12.3 2.5 2.4 4.7-5" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6.5" />
+        <path d="m20 20-4.3-4.3" />
+      </symbol>
+      <symbol id="i-sync" viewBox="0 0 24 24">
+        <path
+          d="M20 11a8 8 0 0 0-14.3-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4l1.7-2M20 20v-5h-5"
+        />
+      </symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24">
+        <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
+        <circle cx="16" cy="7" r="2.6" />
+        <circle cx="8" cy="17" r="2.6" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M18 6 6 18" />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path
+          d="M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"
+        />
+      </symbol>
+      <symbol id="i-clip" viewBox="0 0 24 24">
+        <path
+          d="m20 11.5-8 8a5 5 0 0 1-7-7l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8L10 17a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4"
+        />
+      </symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24">
+        <path d="M6 21V4h11l-2 4 2 4H6" />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M14 3H6v18h12V7zM14 3v4h4" />
+      </symbol>
+      <symbol id="i-image" viewBox="0 0 24 24">
+        <rect x="3.5" y="5" width="17" height="14" rx="2" />
+        <circle cx="9" cy="10" r="1.5" />
+        <path d="m4 17 5-4 3.5 2.5L16 12l4.5 4" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14" />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24">
+        <rect x="9" y="3.5" width="6" height="11" rx="3" />
+        <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+      </symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24">
+        <rect x="7" y="7" width="10" height="10" rx="1.5" />
+      </symbol>
+      <symbol id="i-send" viewBox="0 0 24 24">
+        <path d="M12 19V5M6 11l6-6 6 6" />
+      </symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24">
+        <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
+        <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
+      </symbol>
+    </svg>
     <section id="login-view" class="login-view">
       <form id="login-form" class="login-card">
-        <div class="rings hero-rings" aria-hidden="true">
-          <i></i><i></i><i></i>
-        </div>
-        <p class="eyebrow">A LITTLE MORE ROOM TO THINK</p>
-        <h1>Your day.<br /><span>In sync.</span></h1>
-        <p class="muted">Your tasks and a little help making sense of them.</p>
+        <img src="./icon.svg" alt="" width="44" height="44" />
+        <h1>Sign in to Halo</h1>
         <label
           >Email<input id="email" type="email" autocomplete="username" required
         /></label>
@@ -49,104 +120,108 @@
             autocomplete="current-password"
             required
         /></label>
-        <label class="remember-option"
+        <label class="check-option"
           ><input id="remember-me" type="checkbox" />
-          <span>Remember me on this device</span></label
+          <span>Keep me signed in on this device</span></label
         >
-        <p class="remember-help small muted">
-          Use this on your personal device. Your password is never saved.
-        </p>
-        <button class="primary" type="submit">
-          Sign in <span aria-hidden="true">→</span>
-        </button>
+        <button class="primary" type="submit">Sign in</button>
         <p id="login-error" class="error" role="alert"></p>
-        <p class="small muted">
-          Use your existing Halo Sync account. Connect to Tailscale to reach
-          your home server.
+        <p class="hint">
+          Halo runs on your home server, so Tailscale must be connected.
         </p>
       </form>
     </section>
 
-    <div id="task-view" hidden>
-      <header class="topbar">
+    <div id="task-view" class="app" hidden>
+      <header class="sidebar">
         <a class="brand" href="./"
-          ><img
-            class="brand-logo"
-            src="./icon.svg"
-            alt=""
-            width="30"
-            height="30"
-          />
-          <span>Halo Sync</span></a
+          ><img src="./icon.svg" alt="" width="26" height="26" />
+          <span>Halo</span></a
         >
-        <div class="toolbar">
-          <span id="sync-status" class="status" role="status">Connecting</span
-          ><button id="sync" class="icon-button" aria-label="Sync tasks">
-            ↻</button
-          ><button id="settings" class="icon-button" aria-label="Settings">
-            ⚙</button
-          ><button id="logout" class="quiet">Sign out</button>
+        <nav class="views" aria-label="Task views">
+          <button class="selected" data-view="tasks" aria-current="page">
+            <svg class="icon" aria-hidden="true"><use href="#i-list" /></svg
+            ><span>Tasks</span><b id="count-tasks"></b></button
+          ><button data-view="reminders">
+            <svg class="icon" aria-hidden="true"><use href="#i-bell" /></svg
+            ><span>Reminders</span><b id="count-reminders"></b></button
+          ><button data-view="done">
+            <svg class="icon" aria-hidden="true"><use href="#i-done" /></svg
+            ><span>Completed</span>
+          </button>
+        </nav>
+        <div
+          id="progress"
+          class="goal"
+          role="progressbar"
+          aria-label="Daily goal"
+          aria-valuemin="0"
+        >
+          <span id="progress-label"></span>
+          <div id="progress-steps" class="steps"></div>
         </div>
       </header>
       <main class="workspace">
-        <section class="page-heading">
+        <div class="page-heading">
           <div>
-            <p id="today" class="eyebrow"></p>
-            <h1>Make space for<br /><span>what matters.</span></h1>
+            <h1 id="view-title">Tasks</h1>
+            <p id="today"></p>
           </div>
-          <button id="add-task" class="primary">＋ New task</button>
-        </section>
-        <section class="progress-card" aria-label="Daily task goal">
-          <div>
-            <span class="eyebrow">DAILY GOAL</span>
-            <p id="progress-label"></p>
+          <div class="toolbar">
+            <label class="search"
+              ><svg class="icon" aria-hidden="true">
+                <use href="#i-search" /></svg
+              ><span class="sr-only">Search tasks</span
+              ><input
+                id="search"
+                type="search"
+                placeholder="Search"
+                autocomplete="off" /></label
+            ><button
+              id="sync"
+              class="icon-button"
+              aria-label="Sync now"
+              title="Sync now"
+            >
+              <svg class="icon" aria-hidden="true">
+                <use href="#i-sync" />
+              </svg></button
+            ><button
+              id="settings"
+              class="icon-button"
+              aria-label="Settings"
+              title="Settings"
+            >
+              <svg class="icon" aria-hidden="true">
+                <use href="#i-settings" />
+              </svg>
+            </button>
           </div>
-          <strong id="progress-percent" aria-hidden="true">0%</strong>
-          <div
-            id="progress"
-            class="goal-track"
-            role="progressbar"
-            aria-label="Daily task goal"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="0"
-          >
-            <span></span>
-          </div>
-          <p id="task-remaining" class="muted"></p>
-        </section>
-        <section class="list-section">
-          <div class="list-heading">
-            <h2>My tasks <span id="task-count" class="count"></span></h2>
-            <div class="filters" role="group" aria-label="Filter tasks">
-              <button class="selected" data-filter="all" aria-pressed="true">
-                All</button
-              ><button data-filter="active" aria-pressed="false">To do</button
-              ><button data-filter="done" aria-pressed="false">Done</button>
-            </div>
-          </div>
-          <p id="task-error" class="error" role="alert"></p>
-          <div id="tasks" class="tasks"></div>
-          <div id="empty" class="empty" hidden>
-            <span aria-hidden="true">✧</span>
-            <h3 id="empty-title"></h3>
-          </div>
-        </section>
-        <footer>
-          YOUR PLANS. YOUR PACE.<span>Synced with your home server</span>
-        </footer>
+        </div>
+        <p id="sync-status" class="status" role="status"></p>
+        <p id="task-error" class="error" role="alert"></p>
+        <div id="tasks" class="tasks"></div>
+        <div id="empty" class="empty" hidden>
+          <h2 id="empty-title"></h2>
+          <p id="empty-detail"></p>
+        </div>
       </main>
+      <button id="add-task" class="primary" title="New task (N)">
+        <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>New
+        task
+      </button>
       <button
         id="open-chat"
         class="assistant-launcher"
-        aria-label="Open task assistant"
+        aria-label="Ask Halo"
+        title="Ask Halo"
       >
-        <span class="rings" aria-hidden="true"><i></i><i></i><i></i></span
-        ><span>Need a hand?</span>
+        <span class="rings" aria-hidden="true"><i></i><i></i><i></i></span>
       </button>
+      <div id="drop-hint" class="drop-hint" hidden>Drop to attach</div>
     </div>
 
-    <dialog id="task-dialog" class="modal">
+    <dialog id="task-dialog" class="modal task-editor">
       <form id="task-form">
         <div class="dialog-heading">
           <h2 id="task-dialog-title">New task</h2>
@@ -156,35 +231,87 @@
             data-close="task-dialog"
             aria-label="Close"
           >
-            ×
+            <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
           </button>
         </div>
-        <input id="task-id" type="hidden" /><label
-          >What needs doing?<input
+        <input id="task-id" type="hidden" />
+        <label
+          ><span class="sr-only">Title</span
+          ><input
             id="task-title"
+            class="title-input"
             maxlength="200"
-            required
-            placeholder="A small step forward" /></label
+            placeholder="Task name"
+            autocomplete="off" /></label
         ><label
-          >Details<textarea
+          ><span class="sr-only">Notes</span
+          ><textarea
             id="task-description"
-            rows="4"
+            rows="3"
             maxlength="4000"
-            placeholder="Notes, study times, or a plan…"
-          ></textarea></label
-        ><label
-          >Priority<select id="task-priority">
-            <option value="normal">Normal</option>
-            <option value="high">High</option>
-            <option value="low">Low</option>
-          </select></label
-        >
+            placeholder="Notes"
+          ></textarea>
+        </label>
+        <section id="task-files" class="field">
+          <div id="file-list" class="file-list"></div>
+          <button id="add-files" type="button" class="secondary">
+            <svg class="icon" aria-hidden="true"><use href="#i-clip" /></svg>Add
+            screenshot or file</button
+          ><input id="file-input" type="file" multiple hidden />
+          <span class="hint paste-hint">or paste, or drop it here</span>
+        </section>
+        <section id="task-reminder" class="field">
+          <label for="task-remind">Remind me</label>
+          <div class="remind-row">
+            <input id="task-remind" type="datetime-local" />
+            <button id="clear-remind" type="button" class="secondary">
+              Clear
+            </button>
+          </div>
+          <div id="remind-presets" class="presets"></div>
+        </section>
+        <p id="upgrade-note" class="hint" hidden>
+          Attachments and reminders appear here once your server has the latest
+          update.
+        </p>
+        <fieldset class="field">
+          <legend>Priority</legend>
+          <div class="segments">
+            <label><input type="radio" name="priority" value="low" />Low</label
+            ><label
+              ><input
+                type="radio"
+                name="priority"
+                value="normal"
+                checked
+              />Normal</label
+            ><label
+              ><input type="radio" name="priority" value="high" />High</label
+            >
+          </div>
+        </fieldset>
+        <p id="task-form-error" class="error" role="alert"></p>
         <div class="dialog-actions">
-          <button type="button" class="quiet" data-close="task-dialog">
+          <button id="delete-task" type="button" class="danger">Delete</button>
+          <button type="button" class="secondary" data-close="task-dialog">
             Cancel</button
-          ><button type="submit" class="primary">Save task</button>
+          ><button type="submit" class="primary">Save</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="viewer" class="viewer" aria-label="Attachment">
+      <div class="dialog-heading">
+        <span id="viewer-name"></span>
+        <button id="viewer-save" class="icon-button" aria-label="Save a copy">
+          <svg class="icon" aria-hidden="true">
+            <use href="#i-download" />
+          </svg></button
+        ><button class="icon-button" data-close="viewer" aria-label="Close">
+          <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <img id="viewer-image" alt="" />
     </dialog>
 
     <dialog id="chat-dialog" class="chat">
@@ -192,20 +319,24 @@
         <div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>
         <div>
           <h2>Halo</h2>
-          <p class="small muted">Your task assistant · Qwen2.5 3B</p>
+          <p class="hint">Runs on your own server</p>
         </div>
         <button id="new-chat" class="icon-button" aria-label="New conversation">
-          ＋</button
+          <svg class="icon" aria-hidden="true">
+            <use href="#i-plus" />
+          </svg></button
         ><button
           class="icon-button"
           data-close="chat-dialog"
           aria-label="Close assistant"
         >
-          ×
+          <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
         </button>
       </header>
       <div class="chat-tools">
-        <button id="calendar" class="quiet">▦ Connect Calendar</button
+        <button id="calendar" class="quiet">
+          <svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg
+          ><span id="calendar-label">Connect Calendar</span></button
         ><select id="conversations" aria-label="Conversations">
           <option value="">New conversation</option>
         </select>
@@ -213,8 +344,7 @@
       <p id="chat-error" class="error" role="alert"></p>
       <div id="messages" class="messages" aria-live="polite"></div>
       <div id="chat-busy" class="busy" role="status" hidden>
-        <span class="pulse-dot"></span>Thinking… local AI may take a few
-        minutes.
+        <span class="pulse-dot"></span>Thinking. This can take a few minutes.
       </div>
       <form id="chat-form" class="composer">
         <div id="image-draft" class="image-draft" hidden>
@@ -230,7 +360,7 @@
           id="message"
           rows="2"
           maxlength="4000"
-          placeholder="What’s on your mind?"
+          placeholder="Ask about your tasks"
         ></textarea>
         <div class="composer-actions">
           <button
@@ -239,18 +369,21 @@
             class="icon-button"
             aria-label="Attach image for text recognition"
           >
-            ⊞</button
+            <svg class="icon" aria-hidden="true">
+              <use href="#i-image" />
+            </svg></button
           ><input id="image-file" type="file" accept="image/*" hidden /><button
             id="microphone"
             type="button"
             class="icon-button"
             aria-label="Dictate message"
           >
-            ♩</button
-          ><span id="input-help" class="small muted"
-            >Review changes before saving.</span
+            <svg class="icon" aria-hidden="true">
+              <use href="#i-mic" />
+            </svg></button
+          ><span id="input-help" class="hint">You approve every change</span
           ><button type="submit" class="primary send" aria-label="Send message">
-            ↑
+            <svg class="icon" aria-hidden="true"><use href="#i-send" /></svg>
           </button>
         </div>
       </form>
@@ -259,14 +392,23 @@
     <dialog id="settings-dialog" class="modal">
       <form id="settings-form">
         <div class="dialog-heading">
-          <h2>Make it yours</h2>
+          <h2>Settings</h2>
           <button
             type="button"
             class="icon-button"
             data-close="settings-dialog"
             aria-label="Close settings"
           >
-            ×
+            <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+          </button>
+        </div>
+        <h3>Notifications</h3>
+        <p id="push-status" class="hint"></p>
+        <div class="button-row">
+          <button id="push-toggle" type="button" class="secondary">
+            Turn on</button
+          ><button id="push-test" type="button" class="secondary">
+            Send a test
           </button>
         </div>
         <h3>Google Calendar</h3>
@@ -280,35 +422,36 @@
             autocomplete="off"
             placeholder="….apps.googleusercontent.com"
         /></label>
-        <p class="small muted">
+        <p class="hint">
           Add this exact authorized JavaScript origin in Google Cloud:
         </p>
         <code id="oauth-origin"></code>
-        <p class="small muted">
+        <p class="hint">
           Google tokens stay in memory until sign-out or reload. Calendar titles
           are never sent to AI.
         </p>
-        <p class="small muted">
+        <p class="hint">
           On iPhone, use the keyboard’s microphone if browser dictation is
           unavailable. Images are read locally on this device; only extracted
           text is sent.
         </p>
         <h3>Offline edits</h3>
-        <p id="pending-summary" class="small muted"></p>
-        <p class="small muted">
+        <p id="pending-summary" class="hint"></p>
+        <p class="hint">
           Task copies are stored in this browser for offline use. Use a trusted
           device. Sign-out removes the login token; it preserves unsynced edits
           for your account.
         </p>
-        <div class="offline-actions">
-          <button id="export-edits" type="button" class="quiet">
+        <div class="button-row">
+          <button id="export-edits" type="button" class="secondary">
             Export offline edits</button
-          ><button id="discard-edits" type="button" class="quiet">
+          ><button id="discard-edits" type="button" class="secondary">
             Discard queued edits
           </button>
         </div>
         <div class="dialog-actions">
-          <button type="submit" class="primary">Save settings</button>
+          <button id="logout" type="button" class="secondary">Sign out</button>
+          <button type="submit" class="primary">Save</button>
         </div>
       </form>
     </dialog>
@@ -324,6 +467,8 @@
       </form>
     </dialog>
     <canvas id="confetti" aria-hidden="true"></canvas>
-    <div id="toast" class="toast" role="status" hidden></div>
+    <div id="toast" class="toast" role="status" hidden>
+      <span id="toast-text"></span><button id="toast-action" hidden></button>
+    </div>
   </body>
 </html>

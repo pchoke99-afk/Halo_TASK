@@ -1,4 +1,7 @@
-import { TaskStore, newRecordId } from "./tasks.js";
+import { TaskStore, groupTasks, newRecordId, parseDate } from "./tasks.js";
+import { FileStore, MAX_FILES, MAX_FILE_BYTES, isImage } from "./files.js";
+import { Push } from "./push.js";
+import { formatReminder, reminderPresets } from "./reminders.js";
 import { Calendar } from "./calendar.js";
 import {
   BrowserSessionStore,
@@ -15,7 +18,11 @@ const $ = (selector) => document.querySelector(selector);
 const state = {
   session: null,
   store: null,
-  filter: "all",
+  files: null,
+  view: "tasks",
+  search: "",
+  deleting: null,
+  editor: { added: [], removed: [] },
   syncing: false,
   chatBusy: false,
   conversation: null,
@@ -35,14 +42,32 @@ let toastTimer;
 let imageGeneration = 0;
 let sessionRefresh = null;
 let renderedTasks = "";
+const push = new Push(api);
+const thumbnails = new Map();
 
-function toast(message) {
-  $("#toast").textContent = message;
+function toast(message, action, onAction) {
+  $("#toast-text").textContent = message;
+  const control = $("#toast-action");
+  control.hidden = !action;
+  control.textContent = action ?? "";
+  control.onclick = () => {
+    $("#toast").hidden = true;
+    onAction();
+  };
   $("#toast").hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     $("#toast").hidden = true;
-  }, 7000);
+  }, 6000);
+}
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(svg.namespaceURI, "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
 }
 function errorAt(selector, error) {
   $(selector).textContent =
@@ -84,6 +109,7 @@ function saveSession(session, remember = browserSession.remember) {
 }
 
 function logout() {
+  commitDelete();
   const signedOutUser = state.session?.record?.id;
   state.epoch++;
   for (const controller of requestControllers) controller.abort();
@@ -94,6 +120,15 @@ function logout() {
   state.calendarIncluded = false;
   state.session = null;
   state.store = null;
+  state.files = null;
+  resetEditor();
+  for (const url of thumbnails.values()) URL.revokeObjectURL(url);
+  thumbnails.clear();
+  state.search = "";
+  $("#search").value = "";
+  $("#toast").hidden = true;
+  $("#task-error").textContent = "";
+  setBadge(0);
   state.conversation = null;
   state.messages = [];
   state.proposals = [];
@@ -114,7 +149,7 @@ function logout() {
 
 async function api(
   path,
-  { method = "GET", body, auth = true, timeout = 20000, signal } = {},
+  { method = "GET", body, auth = true, timeout = 20000, signal, raw } = {},
 ) {
   const controller = new AbortController();
   requestControllers.add(controller);
@@ -122,23 +157,25 @@ async function api(
   signal?.addEventListener("abort", abort, { once: true });
   const timer = setTimeout(() => controller.abort(), timeout);
   const epoch = state.epoch;
+  const form = body instanceof FormData;
   try {
     const response = await fetch(path, {
       method,
       credentials: "omit",
       cache: "no-store",
       headers: {
-        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(body && !form ? { "Content-Type": "application/json" } : {}),
         ...(auth && state.session
           ? { Authorization: `Bearer ${state.session.token}` }
           : {}),
       },
-      ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(body ? { body: form ? body : JSON.stringify(body) } : {}),
       signal: controller.signal,
     });
     if (epoch !== state.epoch)
       throw new Error("Account changed. Please retry.");
     if (response.status === 204) return null;
+    if (raw && response.ok) return await response.blob();
     let data;
     try {
       data = await response.json();
@@ -158,7 +195,7 @@ async function api(
         throw new Error("Please sign in again.");
       }
       const error = new Error(
-        path.startsWith("/ai/") && typeof data.error === "string"
+        /^\/(ai|push)\//.test(path) && typeof data.error === "string"
           ? data.error
           : response.status === 404
             ? "Record not found."
@@ -196,10 +233,23 @@ function enterApp(session, remember = browserSession.remember) {
     if (state.epoch !== epoch) throw new Error("Account changed.");
     return api(path, options);
   });
+  const files = new FileStore(session.record.id, (path, options) => {
+    if (state.epoch !== epoch) throw new Error("Account changed.");
+    return api(path, options);
+  });
+  state.files = files;
   $("#login-view").hidden = true;
   $("#task-view").hidden = false;
   renderTasks();
-  syncTasks();
+  files
+    .load()
+    .catch((error) => toast(error.message))
+    .finally(() => {
+      if (state.files !== files) return;
+      renderTasks();
+      syncTasks().then(openLinkedTask);
+    });
+  push.resume(session.record.id).catch(() => {});
   const clientId = readClientId();
   if (clientId) state.calendar.prepare(clientId).catch(() => {});
 }
@@ -220,17 +270,23 @@ async function refreshSession() {
   return sessionRefresh;
 }
 async function syncTasks() {
-  if (!state.store || state.syncing || !navigator.onLine) {
+  if (!state.store) return;
+  if (state.syncing || !navigator.onLine) {
     renderProgress();
     renderSync();
     return;
   }
-  const store = state.store;
+  const { store, files } = state;
+  let synced = false;
   state.syncing = true;
   renderSync();
   try {
     await store.sync();
+    if (state.store === store) renderTasks();
+    // Files attach to tasks, so tasks must reach the server first.
+    await files.sync();
     if (state.store === store) {
+      synced = true;
       $("#task-error").textContent = "";
       renderTasks();
     }
@@ -241,21 +297,38 @@ async function syncTasks() {
       state.syncing = false;
       renderProgress();
       renderSync();
+      // Changes made while that sync was running.
+      if (
+        synced &&
+        (store.queue.length || (files.ready && files.uploads.length))
+      )
+        syncTasks();
     }
   }
 }
 function renderSync() {
-  const status = $("#sync-status");
-  const pending = state.store?.queue.length ?? 0;
-  status.textContent = !navigator.onLine
-    ? `Offline${pending ? ` · ${pending} queued` : ""}`
-    : state.syncing
-      ? "Syncing"
-      : pending
-        ? `${pending} pending`
-        : "In sync";
-  status.classList.toggle("offline", !navigator.onLine || pending > 0);
+  const waiting =
+    (state.store?.queue.length ?? 0) +
+    (state.files?.uploads.length ?? 0) +
+    (state.files?.removals.length ?? 0);
+  const changes = `${waiting} ${waiting === 1 ? "change" : "changes"}`;
+  // Say nothing while everything is fine.
+  $("#sync-status").textContent = !navigator.onLine
+    ? waiting
+      ? `Offline. ${changes} will sync when you reconnect.`
+      : "Offline. You can keep working."
+    : waiting && !state.syncing
+      ? `${changes} waiting to sync.`
+      : "";
   $("#sync").disabled = state.syncing;
+  $("#sync").toggleAttribute("data-busy", state.syncing);
+}
+function setBadge(count) {
+  // Shows the number of open tasks on the Home Screen or Dock icon.
+  const update = count
+    ? navigator.setAppBadge?.(count)
+    : navigator.clearAppBadge?.();
+  update?.catch(() => {});
 }
 function renderProgress() {
   if (!state.store) return;
@@ -264,49 +337,106 @@ function renderProgress() {
     weekday: "long",
     month: "long",
     day: "numeric",
-  })
-    .format(new Date())
-    .toUpperCase();
-  const percent = Math.round(Math.min(completed / goal, 1) * 100);
-  const remaining = state.store.tasks.reduce(
-    (count, task) => count + Number(!task.is_completed),
-    0,
-  );
+  }).format(new Date());
   const bar = $("#progress");
-  bar.setAttribute("aria-valuenow", String(percent));
-  bar.setAttribute("aria-valuetext", `${completed} done today, goal ${goal}`);
-  bar.style.setProperty("--goal-progress", `${percent}%`);
-  $(".progress-card").classList.toggle("goal-met", completed >= goal);
-  $("#progress-percent").textContent = `${percent}%`;
-  $("#progress-label").textContent =
+  const label =
     completed >= goal
-      ? `Goal reached · ${completed} done today`
-      : `${completed} of ${goal} tasks done today`;
-  $("#task-remaining").textContent = remaining
-    ? `${remaining} ${remaining === 1 ? "task" : "tasks"} left to do`
-    : "All caught up";
+      ? `Goal met, ${completed} done today`
+      : `${completed} of ${goal} done today`;
+  bar.setAttribute("aria-valuemax", String(goal));
+  bar.setAttribute("aria-valuenow", String(Math.min(completed, goal)));
+  bar.setAttribute("aria-valuetext", label);
+  bar.classList.toggle("met", completed >= goal);
+  $("#progress-label").textContent = label;
+  $("#progress-steps").replaceChildren(
+    ...Array.from({ length: goal }, (_, index) =>
+      element("i", index < completed ? "filled" : ""),
+    ),
+  );
+}
+
+const views = {
+  tasks: ["Tasks", "Nothing to do", "New tasks show up here."],
+  reminders: [
+    "Reminders",
+    "No reminders",
+    "Open a task and choose when to be reminded.",
+  ],
+  done: [
+    "Completed",
+    "Nothing completed yet",
+    "Tasks you finish are kept here.",
+  ],
+};
+function visibleGroups(tasks) {
+  if (state.search) return [["Results", tasks]];
+  const groups = groupTasks(tasks);
+  if (state.view === "done") {
+    const done = tasks.filter((task) => task.is_completed);
+    return [
+      [
+        "",
+        done.sort((a, b) =>
+          String(b.completed_at).localeCompare(String(a.completed_at)),
+        ),
+      ],
+    ];
+  }
+  const timed = [
+    ["Overdue", groups.overdue],
+    ["Today", groups.today],
+  ];
+  if (state.view === "reminders")
+    return [...timed, ["Upcoming", groups.upcoming]];
+  const other = groups.overdue.length || groups.today.length ? "Anytime" : "";
+  return [
+    ...timed,
+    [other, groups.tasks],
+    ["Upcoming", groups.upcoming],
+    ["Completed today", groups.done],
+  ];
 }
 
 function renderTasks() {
   if (!state.store) return;
-  const { tasks } = state.store;
   renderProgress();
   renderSync();
-  $("#task-count").textContent = String(tasks.length);
-  const visible = tasks.filter(
-    (task) =>
-      state.filter === "all" ||
-      (state.filter === "done") === Boolean(task.is_completed),
+  const all = state.store.tasks.filter(
+    (task) => task.id !== state.deleting?.task.id,
   );
-  $("#empty").hidden = visible.length > 0;
-  $("#empty-title").textContent =
-    state.filter === "done"
-      ? "No completed tasks in the list"
-      : state.filter === "active"
-        ? "All caught up"
-        : "No tasks yet";
+  const open = all.filter((task) => !task.is_completed);
+  $("#count-tasks").textContent = open.length || "";
+  $("#count-reminders").textContent =
+    open.filter((task) => task.remind_at).length || "";
+  setBadge(open.length);
+  const [title, emptyTitle, emptyDetail] = views[state.view];
+  $("#view-title").textContent = title;
+  const matching = state.search
+    ? all.filter((task) =>
+        `${task.title}\n${task.description ?? ""}`
+          .toLowerCase()
+          .includes(state.search),
+      )
+    : all;
+  const groups = visibleGroups(matching).filter(([, tasks]) => tasks.length);
+  $("#empty").hidden = groups.length > 0;
+  $("#empty-title").textContent = state.search ? "No matches" : emptyTitle;
+  $("#empty-detail").textContent = state.search
+    ? "Try a different word."
+    : emptyDetail;
   // Polling often returns the same rows. Keep their DOM and keyboard focus.
-  const snapshot = JSON.stringify(visible);
+  const now = new Date();
+  const snapshot = JSON.stringify([
+    now.toDateString(),
+    groups.map(([name, tasks]) => [
+      name,
+      tasks.map((task) => [
+        task,
+        parseDate(task.remind_at) <= now,
+        state.files.list(task.id).map((file) => file.id),
+      ]),
+    ]),
+  ]);
   if (snapshot === renderedTasks) return;
   renderedTasks = snapshot;
   const list = $("#tasks");
@@ -316,134 +446,434 @@ function renderTasks() {
   const focusedId = focused?.closest("[data-task-id]")?.dataset.taskId;
   const focusedControl = focused?.dataset.control;
   const rows = document.createDocumentFragment();
-  let nextFocus;
-  for (const task of visible) {
-    const row = element("article", `task${task.is_completed ? " done" : ""}`);
-    row.dataset.taskId = task.id;
-    const checkbox = element("input", "task-check");
-    checkbox.type = "checkbox";
-    checkbox.checked = task.is_completed;
-    checkbox.setAttribute(
-      "aria-label",
-      `Mark ${task.title} ${task.is_completed ? "incomplete" : "complete"}`,
-    );
-    checkbox.addEventListener("change", () => {
-      const completed = checkbox.checked;
-      const position = checkbox.getBoundingClientRect();
-      const before = state.store.dailyProgress();
-      try {
-        state.store.edit(task.id, {
-          is_completed: completed,
-          completed_at: completed ? new Date().toISOString() : "",
-        });
-        renderTasks();
-        if (completed) {
-          const after = state.store.dailyProgress();
-          const reachedGoal =
-            before.completed < after.goal && after.completed >= after.goal;
-          const caughtUp = state.store.tasks.every((item) => item.is_completed);
-          confetti(position, reachedGoal || caughtUp);
-          toast(
-            reachedGoal
-              ? "Daily goal reached!"
-              : caughtUp
-                ? "All caught up!"
-                : "Task complete",
-          );
-        }
-        syncTasks();
-      } catch (error) {
-        checkbox.checked = Boolean(
-          state.store?.tasks.find((item) => item.id === task.id)?.is_completed,
-        );
-        errorAt("#task-error", error);
-        renderTasks();
-      }
-    });
-    const content = element("div", "task-content");
-    content.append(element("h3", "task-title", task.title));
-    if (task.description)
-      content.append(element("p", "task-description", task.description));
-    if (task.due_at)
-      content.append(
-        element(
-          "p",
-          "task-description",
-          `Due ${new Date(task.due_at).toLocaleString()}`,
-        ),
+  for (const [name, tasks] of groups) {
+    if (name) {
+      const heading = element(
+        "h2",
+        `group-title${name === "Overdue" ? " late" : ""}`,
+        name,
       );
-    if (task.scheduled_at)
-      content.append(
-        element(
-          "p",
-          "task-description",
-          `Scheduled ${new Date(task.scheduled_at).toLocaleString()}`,
-        ),
-      );
-    if (task.estimated_minutes)
-      content.append(
-        element(
-          "p",
-          "task-description",
-          `${task.estimated_minutes} min estimated`,
-        ),
-      );
-    if (task.category)
-      content.append(element("p", "task-description", task.category));
-    const priority = ["high", "normal", "low"].includes(task.priority)
-      ? task.priority
-      : "normal";
-    content.append(
-      element(
-        "span",
-        `priority ${priority}`,
-        `${priority[0].toUpperCase()}${priority.slice(1)} priority`,
-      ),
-    );
-    const actions = element("div", "task-actions");
-    const edit = button("✎", () => editTask(task), "icon-button");
-    edit.setAttribute("aria-label", `Edit ${task.title}`);
-    const remove = button(
-      "×",
-      async () => {
-        const store = state.store;
-        if (!(await confirmAction("Delete this task?", task.title))) return;
-        if (state.store !== store) return;
-        try {
-          store.edit(task.id, {}, "DELETE");
-          renderTasks();
-          syncTasks();
-        } catch (error) {
-          errorAt("#task-error", error);
-        }
-      },
-      "icon-button",
-    );
-    remove.setAttribute("aria-label", `Delete ${task.title}`);
-    actions.append(edit, remove);
-    row.append(checkbox, content, actions);
-    checkbox.dataset.control = "complete";
-    edit.dataset.control = "edit";
-    remove.dataset.control = "delete";
-    if (task.id === focusedId) {
-      nextFocus = [checkbox, edit, remove].find(
-        (control) => control.dataset.control === focusedControl,
-      );
+      heading.append(element("span", "", tasks.length));
+      rows.append(heading);
     }
-    rows.append(row);
+    for (const task of tasks) rows.append(taskRow(task));
   }
   list.replaceChildren(rows);
-  if (focused)
-    (nextFocus ?? $(".filters .selected")).focus({ preventScroll: true });
+  if (focused) {
+    const next = focusedId
+      ? list.querySelector(
+          `[data-task-id="${focusedId}"] [data-control="${focusedControl}"]`,
+        )
+      : null;
+    (next ?? $(".views .selected")).focus({ preventScroll: true });
+  }
 }
-function editTask(task) {
-  $("#task-dialog-title").textContent = task ? "Edit task" : "A new beginning";
+
+function taskRow(task) {
+  const row = element(
+    "article",
+    `task ${task.priority === "low" ? "low" : ""} ${task.is_completed ? "done" : ""}`,
+  );
+  row.dataset.taskId = task.id;
+  const check = element("label", "task-check");
+  const checkbox = element("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = task.is_completed;
+  checkbox.dataset.control = "complete";
+  checkbox.setAttribute("aria-label", `Complete ${task.title}`);
+  checkbox.addEventListener("change", () =>
+    setCompleted(task.id, checkbox.checked),
+  );
+  check.append(checkbox, icon("check"));
+
+  const open = button("", () => editTask(task), "task-open");
+  open.dataset.control = "open";
+  const title = element("span", "task-title");
+  if (task.priority === "high") {
+    title.append(icon("flag"), element("span", "sr-only", "High priority: "));
+  }
+  title.append(task.title);
+  open.append(title);
+  if (task.description)
+    open.append(element("span", "task-note", task.description));
+  const files = state.files.list(task.id);
+  const meta = element("span", "task-meta");
+  const detail = (name, text, className = "") => {
+    const item = element("span", className);
+    item.append(icon(name), text);
+    meta.append(item);
+  };
+  const reminder = parseDate(task.remind_at);
+  if (reminder && !task.is_completed)
+    detail(
+      "bell",
+      formatReminder(reminder, new Date()),
+      reminder <= new Date() ? "late" : "",
+    );
+  if (files.length)
+    detail("clip", `${files.length} ${files.length === 1 ? "file" : "files"}`);
+  const due = parseDate(task.due_at);
+  if (due) detail("calendar", `Due ${formatReminder(due, new Date())}`);
+  const scheduled = parseDate(task.scheduled_at);
+  if (scheduled)
+    detail("calendar", `Planned ${formatReminder(scheduled, new Date())}`);
+  if (task.estimated_minutes)
+    meta.append(element("span", "", `${task.estimated_minutes} min`));
+  if (task.category) meta.append(element("span", "", task.category));
+  if (meta.childElementCount) open.append(meta);
+  row.append(check, open);
+  const picture = files.find(isImage);
+  if (picture) row.append(thumbnail(picture));
+
+  const remove = button("", () => deleteTask(task), "icon-button");
+  remove.append(icon("trash"));
+  remove.title = "Delete";
+  remove.dataset.control = "delete";
+  remove.setAttribute("aria-label", `Delete ${task.title}`);
+  row.append(remove);
+  return row;
+}
+
+function setCompleted(id, completed) {
+  const before = state.store.dailyProgress();
+  try {
+    state.store.edit(id, {
+      is_completed: completed,
+      completed_at: completed ? new Date().toISOString() : "",
+    });
+  } catch (error) {
+    errorAt("#task-error", error);
+    renderedTasks = "";
+    renderTasks();
+    return;
+  }
+  renderTasks();
+  if (completed) {
+    const after = state.store.dailyProgress();
+    const reachedGoal =
+      before.completed < after.goal && after.completed >= after.goal;
+    const caughtUp = state.store.tasks.every((item) => item.is_completed);
+    if (reachedGoal || caughtUp) confetti();
+    toast(
+      reachedGoal
+        ? "Daily goal met"
+        : caughtUp
+          ? "Everything is done"
+          : "Task completed",
+      "Undo",
+      () => setCompleted(id, false),
+    );
+  }
+  syncTasks();
+}
+
+/** Deletion waits for the Undo message to pass, so it needs no confirmation. */
+function deleteTask(task) {
+  commitDelete();
+  state.deleting = {
+    task,
+    store: state.store,
+    files: state.files,
+    timer: setTimeout(() => {
+      commitDelete();
+      syncTasks();
+    }, 6000),
+  };
+  renderTasks();
+  toast("Task deleted", "Undo", () => {
+    clearTimeout(state.deleting?.timer);
+    state.deleting = null;
+    renderTasks();
+  });
+}
+function commitDelete() {
+  const pending = state.deleting;
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  state.deleting = null;
+  try {
+    pending.store.edit(pending.task.id, {}, "DELETE");
+    pending.files.forgetTask(pending.task.id).catch(() => {});
+  } catch {
+    // Already deleted on another device.
+  }
+}
+
+/* Attachments */
+function thumbnail(file) {
+  const node = button("", () => openFile(file), "thumb");
+  node.setAttribute("aria-label", `Open ${file.name}`);
+  node.title = file.name;
+  if (!isImage(file)) {
+    node.append(icon("file"));
+    return node;
+  }
+  const image = element("img");
+  image.alt = "";
+  const known = thumbnails.get(file.id);
+  if (known) image.src = known;
+  else {
+    const { files, epoch } = state;
+    const source = file.source
+      ? Promise.resolve(file.source)
+      : files.blob(file, true);
+    source
+      .then((blob) => {
+        if (epoch !== state.epoch) return;
+        if (!thumbnails.has(file.id))
+          thumbnails.set(file.id, URL.createObjectURL(blob));
+        image.src = thumbnails.get(file.id);
+      })
+      .catch(() => image.replaceWith(icon("image")));
+  }
+  node.append(image);
+  return node;
+}
+async function openFile(file) {
+  const epoch = state.epoch;
+  try {
+    const blob = file.source ?? (await state.files.blob(file));
+    if (epoch !== state.epoch) return;
+    if (!isImage(file)) {
+      await saveBlob(blob, file.name);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    $("#viewer-name").textContent = file.name;
+    $("#viewer-image").src = url;
+    $("#viewer-image").alt = file.name;
+    $("#viewer-save").onclick = () => saveBlob(blob, file.name);
+    $("#viewer").addEventListener("close", () => URL.revokeObjectURL(url), {
+      once: true,
+    });
+    $("#viewer").showModal();
+  } catch (error) {
+    toast(error.message);
+  }
+}
+async function saveBlob(blob, name) {
+  // Downloads do not work reliably inside iPhone Home Screen apps; sharing does.
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.standalone && navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file] }).catch(() => {});
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const link = element("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+function resetEditor() {
+  for (const file of state.editor.added) {
+    URL.revokeObjectURL(thumbnails.get(file.id));
+    thumbnails.delete(file.id);
+  }
+  state.editor = { added: [], removed: [] };
+}
+function editorFiles() {
+  const id = $("#task-id").value;
+  return [
+    ...(id && state.files ? state.files.list(id) : []).filter(
+      (file) => !state.editor.removed.includes(file.id),
+    ),
+    ...state.editor.added,
+  ];
+}
+function addFiles(sources) {
+  $("#task-form-error").textContent = "";
+  for (const source of sources) {
+    const problem = !source.size
+      ? `${source.name} is empty.`
+      : source.size > MAX_FILE_BYTES
+        ? `${source.name} is larger than 10 MB.`
+        : editorFiles().length >= MAX_FILES
+          ? `A task can hold ${MAX_FILES} files.`
+          : "";
+    if (problem) {
+      $("#task-form-error").textContent = problem;
+      continue;
+    }
+    // Pasted screenshots all arrive with the same generic name.
+    const generic = /^image\.(\w+)$/i.exec(source.name);
+    const name = generic
+      ? `Screenshot ${new Date().toLocaleString("sv").replaceAll(":", ".")}.${generic[1]}`
+      : source.name;
+    state.editor.added.push({
+      id: newRecordId(),
+      name,
+      source: new File([source], name, { type: source.type }),
+    });
+  }
+  renderEditorFiles();
+}
+function renderEditorFiles() {
+  $("#file-list").replaceChildren(
+    ...editorFiles().map((file) => {
+      const node = element("div", "file");
+      const remove = button(
+        "",
+        () => {
+          const { editor } = state;
+          if (file.source)
+            editor.added = editor.added.filter((item) => item !== file);
+          else editor.removed.push(file.id);
+          renderEditorFiles();
+        },
+        "icon-button",
+      );
+      remove.append(icon("close"));
+      remove.setAttribute("aria-label", `Remove ${file.name}`);
+      node.append(thumbnail(file), element("span", "", file.name), remove);
+      return node;
+    }),
+  );
+}
+
+/* Task editor */
+function localInputValue(date) {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+function editTask(task, files = []) {
+  if (!state.store) return;
+  resetEditor();
+  const { ready } = state.files;
+  $("#task-dialog-title").textContent = task ? "Edit task" : "New task";
   $("#task-id").value = task?.id ?? "";
   $("#task-title").value = task?.title ?? "";
   $("#task-description").value = task?.description ?? "";
-  $("#task-priority").value = task?.priority ?? "normal";
+  $(`#task-form [name=priority][value=${task?.priority || "normal"}]`).checked =
+    true;
+  const reminder = parseDate(task?.remind_at);
+  $("#task-remind").value = reminder ? localInputValue(reminder) : "";
+  $("#remind-presets").replaceChildren(
+    ...reminderPresets(new Date()).map(({ label, date }) =>
+      button(
+        label,
+        () => {
+          $("#task-remind").value = localInputValue(date);
+        },
+        "",
+      ),
+    ),
+  );
+  $("#task-files").hidden = $("#task-reminder").hidden = !ready;
+  $("#upgrade-note").hidden = ready;
+  $("#delete-task").hidden = !task;
+  $("#task-form-error").textContent = "";
+  renderEditorFiles();
   $("#task-dialog").showModal();
-  $("#task-title").focus();
+  if (files.length) {
+    if (ready) addFiles(files);
+    else
+      $("#task-form-error").textContent =
+        "Your server needs the attachments update before files can be saved.";
+  }
+  if (!task) $("#task-title").focus();
+}
+async function saveTask() {
+  const { store, files, editor } = state;
+  const id = $("#task-id").value || newRecordId();
+  const isNew = !$("#task-id").value;
+  const title =
+    $("#task-title").value.trim() ||
+    editorFiles()[0]?.name.replace(/\.\w+$/, "") ||
+    "";
+  if (!title) {
+    $("#task-form-error").textContent = "Give the task a name.";
+    $("#task-title").focus();
+    return;
+  }
+  const remind = $("#task-remind").value;
+  const current = store.tasks.find((task) => task.id === id);
+  const previous = parseDate(current?.remind_at);
+  const changedReminder =
+    remind !== (previous ? localInputValue(previous) : "");
+  try {
+    store.edit(
+      id,
+      {
+        title,
+        description: $("#task-description").value.trim(),
+        priority: $("#task-form [name=priority]:checked").value,
+        ...(files.ready && changedReminder
+          ? { remind_at: remind ? new Date(remind).toISOString() : "" }
+          : {}),
+        ...(isNew ? { is_completed: false, completed_at: "" } : {}),
+      },
+      isNew ? "POST" : "PATCH",
+    );
+    // From here a retry must update this task, not create another.
+    $("#task-id").value = id;
+    for (const file of [...editor.added]) {
+      await files.add(id, file.source);
+      editor.added = editor.added.filter((item) => item !== file);
+    }
+    for (const file of editor.removed) await files.remove(file);
+  } catch (error) {
+    $("#task-form-error").textContent = error.message;
+    renderTasks();
+    return;
+  }
+  if (state.store !== store) return;
+  $("#task-dialog").close();
+  renderTasks();
+  syncTasks();
+  if (remind && changedReminder && !push.enabledFor(store.user))
+    toast(
+      "Reminder saved. This device has notifications off.",
+      "Turn on",
+      () =>
+        push.needsHomeScreen || push.blocked || !push.supported
+          ? openSettings()
+          : togglePush(),
+    );
+}
+function openLinkedTask(
+  id = /^#task=([a-z0-9]{15})$/.exec(location.hash)?.[1],
+) {
+  if (!id || !state.store) return;
+  history.replaceState(null, "", "/");
+  const task = state.store.tasks.find((item) => item.id === id);
+  if (task && !document.querySelector("dialog[open]")) editTask(task);
+}
+
+/* Notifications */
+function renderPush() {
+  const on = push.enabledFor(state.store?.user);
+  $("#push-status").textContent = push.needsHomeScreen
+    ? "To get reminders on this iPhone, tap Share in Safari, choose Add to Home Screen, then open Halo from there."
+    : !push.supported
+      ? "This browser does not support notifications."
+      : push.blocked
+        ? "Notifications are blocked. Allow them for Halo in your browser or device settings."
+        : on
+          ? "On. Reminders reach this device even when Halo is closed."
+          : "Get reminders on this device, even when Halo is closed.";
+  $("#push-toggle").hidden =
+    !push.supported || push.needsHomeScreen || push.blocked;
+  $("#push-toggle").textContent = on ? "Turn off" : "Turn on";
+  $("#push-test").hidden = !on;
+}
+async function togglePush() {
+  const { user } = state.store;
+  $("#push-toggle").disabled = true;
+  try {
+    if (push.enabledFor(user)) await push.disable();
+    else {
+      await push.enable(user);
+      toast("Notifications are on");
+    }
+    renderPush();
+  } catch (error) {
+    renderPush();
+    $("#push-status").textContent = error.message;
+    if (!$("#settings-dialog").open) toast(error.message);
+  } finally {
+    $("#push-toggle").disabled = false;
+  }
 }
 
 function updateChatBusy() {
@@ -516,11 +946,11 @@ function renderChat() {
     const rings = $("#open-chat .rings").cloneNode(true);
     welcome.append(
       rings,
-      element("h3", "", "A clearer plan starts here."),
+      element("h3", "", "What do you need help with?"),
       element(
         "p",
         "muted",
-        "Create tasks, untangle your plans, or find your next step. You approve changes before they are saved.",
+        "Halo can add, change and organize your tasks. Nothing is saved until you approve it.",
       ),
     );
     const suggestions = element("div", "suggestions");
@@ -530,7 +960,7 @@ function renderChat() {
       "Organize my tasks",
     ]) {
       suggestions.append(
-        button(`✧  ${text}`, () => {
+        button(text, () => {
           $("#message").value = text;
           $("#message").focus();
         }),
@@ -554,7 +984,7 @@ function renderChat() {
       `message${message.role === "user" ? " user" : ""}`,
     );
     card.append(
-      element("strong", "", message.role === "user" ? "YOU" : "HALO"),
+      element("strong", "", message.role === "user" ? "You" : "Halo"),
       document.createTextNode(String(message.content ?? "")),
     );
     container.append(card);
@@ -566,7 +996,7 @@ function renderChat() {
         "h3",
         "",
         proposal.status === "pending"
-          ? "Your plan, for review"
+          ? "Suggested changes"
           : `Changes: ${proposal.status.replaceAll("_", " ")}`,
       ),
     );
@@ -719,14 +1149,15 @@ function readClientId() {
 function openSettings() {
   $("#google-client-id").value = readClientId();
   $("#oauth-origin").textContent = location.origin;
+  renderPush();
   $("#pending-summary").textContent =
     `${state.store?.queue.length ?? 0} unsynced edits on this device. Export them before discarding a conflict.`;
   $("#settings-dialog").showModal();
 }
 
-// One short, bounded animation; no GIF decoding or idle animation loop.
+// Reserved for reaching the daily goal or finishing everything.
 let confettiFrame;
-function confetti(position, milestone) {
+function confetti() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   cancelAnimationFrame(confettiFrame);
   const canvas = $("#confetti"),
@@ -739,16 +1170,16 @@ function confetti(position, milestone) {
   canvas.height = height * ratio;
   ctx.scale(ratio, ratio);
   const colors = ["#8ec9ff", "#72dce9", "#b7d2ff", "#ecce93"];
-  const particles = Array.from({ length: milestone ? 64 : 22 }, () => ({
-    x: milestone ? width / 2 : position.left + position.width / 2,
-    y: milestone ? height * 0.4 : position.top + position.height / 2,
+  const particles = Array.from({ length: 64 }, () => ({
+    x: width / 2,
+    y: height * 0.4,
     vx: (Math.random() - 0.5) * 11,
     vy: -Math.random() * 9 - 2,
     r: Math.random() * Math.PI,
     color: colors[Math.floor(Math.random() * colors.length)],
   }));
   const start = performance.now();
-  const duration = milestone ? 1500 : 750;
+  const duration = 1500;
   let last = start;
   const draw = (now) => {
     ctx.clearRect(0, 0, width, height);
@@ -796,53 +1227,121 @@ $("#login-form").addEventListener("submit", async (event) => {
 });
 $("#logout").addEventListener("click", async () => {
   if (
-    state.store?.queue.length &&
+    (state.store?.queue.length || state.files?.uploads.length) &&
     !(await confirmAction(
-      "Sign out with pending edits?",
+      "Sign out with unsynced changes?",
       "Your unsynced edits will remain on this browser for this account. Sign back in on this device to sync them.",
     ))
   )
     return;
+  await push.disable().catch(() => {});
   logout();
 });
 $("#sync").addEventListener("click", syncTasks);
 $("#add-task").addEventListener("click", () => editTask());
-$("#task-form").addEventListener("submit", (event) => {
+$("#task-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const title = $("#task-title").value.trim();
-  if (!title) {
-    $("#task-title").focus();
-    return;
+  const submit = $("#task-form [type=submit]");
+  if (submit.disabled) return;
+  submit.disabled = true;
+  await saveTask().finally(() => {
+    submit.disabled = false;
+  });
+});
+$("#task-form").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault();
+    $("#task-form").requestSubmit();
   }
-  const id = $("#task-id").value;
+});
+$("#task-dialog").addEventListener("close", () => {
+  // This event arrives late, when the next task may already be open.
+  if (!$("#task-dialog").open) resetEditor();
+});
+$("#delete-task").addEventListener("click", () => {
+  const task = state.store.tasks.find(
+    (item) => item.id === $("#task-id").value,
+  );
+  $("#task-dialog").close();
+  if (task) deleteTask(task);
+});
+$("#clear-remind").addEventListener("click", () => {
+  $("#task-remind").value = "";
+});
+$("#add-files").addEventListener("click", () => $("#file-input").click());
+$("#file-input").addEventListener("change", (event) => {
+  addFiles([...event.target.files]);
+  event.target.value = "";
+});
+$("#push-toggle").addEventListener("click", togglePush);
+$("#push-test").addEventListener("click", async () => {
   try {
-    state.store.edit(
-      id || newRecordId(),
-      {
-        title,
-        description: $("#task-description").value.trim(),
-        priority: $("#task-priority").value,
-        ...(!id ? { is_completed: false, completed_at: "" } : {}),
-      },
-      id ? "PATCH" : "POST",
-    );
-    $("#task-dialog").close();
-    renderTasks();
-    syncTasks();
+    await push.test();
+    $("#push-status").textContent = "Test sent. It should appear in a moment.";
   } catch (error) {
-    toast(error.message);
-    renderTasks();
+    $("#push-status").textContent = error.message;
   }
+});
+$("#search").addEventListener("input", (event) => {
+  state.search = event.target.value.trim().toLowerCase();
+  renderTasks();
+});
+
+// Paste or drop a screenshot anywhere: it joins the open task or starts a new one.
+function receiveFiles(files) {
+  if ($("#task-dialog").open) {
+    if (state.files.ready) addFiles(files);
+  } else if (state.store && !document.querySelector("dialog[open]"))
+    editTask(null, files);
+}
+document.addEventListener("paste", (event) => {
+  const files = [...(event.clipboardData?.files ?? [])];
+  if (!files.length || event.defaultPrevented || $("#chat-dialog").open) return;
+  event.preventDefault();
+  receiveFiles(files);
+});
+const carriesFiles = (event) => event.dataTransfer?.types.includes("Files");
+document.addEventListener("dragover", (event) => {
+  if (!carriesFiles(event)) return;
+  event.preventDefault();
+  $("#drop-hint").hidden = false;
+});
+document.addEventListener("dragleave", (event) => {
+  if (!event.relatedTarget) $("#drop-hint").hidden = true;
+});
+document.addEventListener("drop", (event) => {
+  if (!carriesFiles(event)) return;
+  event.preventDefault();
+  $("#drop-hint").hidden = true;
+  receiveFiles([...event.dataTransfer.files]);
+});
+document.addEventListener("keydown", (event) => {
+  if (
+    !state.store ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    document.querySelector("dialog[open]") ||
+    event.target.closest?.("input:not([type=checkbox]), textarea, select")
+  )
+    return;
+  if (event.key === "n") editTask();
+  else if (event.key === "/") $("#search").focus();
+  else return;
+  event.preventDefault();
 });
 for (const node of document.querySelectorAll("[data-close]"))
   node.addEventListener("click", () => $(`#${node.dataset.close}`).close());
-for (const node of document.querySelectorAll("[data-filter]"))
+for (const node of document.querySelectorAll("[data-view]"))
   node.addEventListener("click", () => {
-    state.filter = node.dataset.filter;
-    document.querySelectorAll("[data-filter]").forEach((item) => {
+    state.view = node.dataset.view;
+    state.search = "";
+    $("#search").value = "";
+    for (const item of document.querySelectorAll("[data-view]")) {
       item.classList.toggle("selected", item === node);
-      item.setAttribute("aria-pressed", String(item === node));
-    });
+      if (item === node) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
+    }
     renderTasks();
   });
 $("#open-chat").addEventListener("click", () => {
@@ -913,7 +1412,7 @@ $("#settings-form").addEventListener("submit", async (event) => {
   }
   state.calendar.disconnect();
   state.calendarIncluded = false;
-  $("#calendar").textContent = "▦ Connect Calendar";
+  $("#calendar-label").textContent = "Connect Calendar";
   $("#settings-dialog").close();
   if (id) {
     try {
@@ -928,7 +1427,7 @@ $("#calendar").addEventListener("click", async () => {
   if (state.calendarIncluded) {
     state.calendar.disconnect();
     state.calendarIncluded = false;
-    $("#calendar").textContent = "▦ Connect Calendar";
+    $("#calendar-label").textContent = "Connect Calendar";
     return;
   }
   const clientId = readClientId();
@@ -950,7 +1449,7 @@ $("#calendar").addEventListener("click", async () => {
     await state.calendar.connect();
     if (epoch === state.epoch) {
       state.calendarIncluded = true;
-      $("#calendar").textContent = "▦ Calendar connected · disconnect";
+      $("#calendar-label").textContent = "Disconnect Calendar";
     }
   } catch (error) {
     if (epoch === state.epoch) errorAt("#chat-error", error);
@@ -1009,12 +1508,12 @@ $("#microphone").addEventListener("click", () => {
   recognition.onend = () => {
     if (state.recognition === recognition) {
       state.recognition = null;
-      $("#microphone").textContent = "♩";
+      $("#microphone").replaceChildren(icon("mic"));
       updateChatBusy();
     }
   };
   state.recognition = recognition;
-  $("#microphone").textContent = "■";
+  $("#microphone").replaceChildren(icon("stop"));
   updateChatBusy();
   try {
     recognition.start();
@@ -1032,20 +1531,33 @@ document.addEventListener("visibilitychange", () => {
       .catch((error) => errorAt("#task-error", error));
 });
 setInterval(() => {
-  if (!document.hidden) syncTasks();
+  if (document.hidden) return;
+  // Also moves reminders into Overdue as they pass.
+  renderTasks();
+  syncTasks();
 }, 30000);
 setInterval(() => {
   if (state.session && !document.hidden)
     refreshSession().catch((error) => errorAt("#task-error", error));
 }, 5 * 60000);
 window.addEventListener("beforeunload", (event) => {
-  if (state.chatBusy || state.store?.queue.length) {
+  if (
+    state.chatBusy ||
+    state.store?.queue.length ||
+    state.files?.uploads.length
+  ) {
     event.preventDefault();
     event.returnValue = "";
   }
 });
-if ("serviceWorker" in navigator && isSecureContext)
+// Closing the page ends the Undo window.
+window.addEventListener("pagehide", commitDelete);
+if ("serviceWorker" in navigator && isSecureContext) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
+  navigator.serviceWorker.addEventListener("message", (event) =>
+    openLinkedTask(event.data?.openTask),
+  );
+}
 const savedSession = browserSession.load();
 if (savedSession) {
   state.session = savedSession;

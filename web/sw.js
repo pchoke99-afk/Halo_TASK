@@ -7,6 +7,9 @@ const SHELL = [
   "/src/tasks.js",
   "/src/calendar.js",
   "/src/browser_session.js",
+  "/src/files.js",
+  "/src/push.js",
+  "/src/reminders.js",
   "/apple-touch-icon.png",
   "/icon.svg",
   "/icon-192.png",
@@ -58,5 +61,38 @@ self.addEventListener("fetch", (event) => {
           .match(event.request)
           .then((cached) => cached || Response.error()),
       ),
+  );
+});
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data.json();
+  } catch {
+    // iOS revokes permission if a push shows nothing, so always show something.
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Halo", {
+      body: data.body || "Open Halo to see your reminder.",
+      tag: data.task || "halo",
+      icon: "/icon-192.png",
+      data: { task: data.task },
+    }),
+  );
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const task = event.notification.data?.task;
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(async ([client]) => {
+        if (!client) {
+          await self.clients.openWindow(task ? `/#task=${task}` : "/");
+          return;
+        }
+        await client.focus();
+        if (task) client.postMessage({ openTask: task });
+      }),
   );
 });
