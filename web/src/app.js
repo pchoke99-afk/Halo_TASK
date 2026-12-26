@@ -414,7 +414,10 @@ function renderTasks() {
       )
     : all;
   const groups = visibleGroups(matching).filter(([, tasks]) => tasks.length);
-  $("#empty").hidden = groups.length > 0;
+  // Only finished tasks left: phones do not list those here.
+  const allDone = groups.length === 1 && groups[0][0] === "Completed today";
+  $("#empty").hidden = groups.length > 0 && !allDone;
+  $("#empty").classList.toggle("all-done", allDone);
   $("#empty-title").textContent = state.search ? "No matches" : emptyTitle;
   $("#empty-detail").textContent = state.search
     ? "Try a different word."
@@ -442,16 +445,22 @@ function renderTasks() {
   const focusedControl = focused?.dataset.control;
   const rows = document.createDocumentFragment();
   for (const [name, tasks] of groups) {
+    // Phones hide these; the Completed view has them.
+    const hidden = name === "Completed today" ? "finished-today" : "";
     if (name) {
       const heading = element(
         "h2",
-        `group-title${name === "Overdue" ? " late" : ""}`,
+        `group-title ${name === "Overdue" ? "late" : ""} ${hidden}`,
         name,
       );
       heading.append(element("span", "", tasks.length));
       rows.append(heading);
     }
-    for (const task of tasks) rows.append(taskRow(task));
+    for (const task of tasks) {
+      const row = taskRow(task);
+      if (hidden) row.classList.add(hidden);
+      rows.append(row);
+    }
   }
   list.replaceChildren(rows);
   if (focused) {
@@ -506,7 +515,11 @@ function taskRow(task) {
       reminder <= new Date() ? "late" : "",
     );
   if (files.length)
-    detail("clip", `${files.length} ${files.length === 1 ? "file" : "files"}`);
+    detail(
+      "clip",
+      `${files.length} ${files.length === 1 ? "file" : "files"}`,
+      "files-detail",
+    );
   const due = parseDate(task.due_at);
   if (due) detail("calendar", `Due ${formatReminder(due, new Date())}`);
   const scheduled = parseDate(task.scheduled_at);

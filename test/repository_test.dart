@@ -122,6 +122,31 @@ void main() {
     expect(records[id]!['remind_at'], 'later');
     expect(Hive.box(pendingChangesBoxName), isEmpty);
   });
+  test('Reminders stay local until the server can store them', () async {
+    const id = 'ddddddddddddddd';
+    const at = '2030-01-02T03:04:05.000Z';
+    final row = {'id': id, 'user': user, 'title': 'Call'};
+    records[id] = {...row};
+    online = true;
+    final repo = TaskRepository();
+    final task = (await repo.loadTasks()).single;
+    await repo.updateTask(task.copyWith(remindAt: at));
+    // An old server ignores the field and returns records without it.
+    records[id] = {...row};
+    expect((await repo.loadTasks()).single.remindAt, at);
+    expect((await TaskRepository().loadTasks()).single.remindAt, at);
+    expect(repo.waiting, 0);
+    // The updated server returns an empty field, so the reminder is uploaded.
+    records[id] = {...row, 'remind_at': ''};
+    expect((await repo.loadTasks()).single.remindAt, at);
+    await repo.syncPendingChanges();
+    expect(records[id]!['remind_at'], at);
+    // From then on a reminder cleared on another device stays cleared.
+    await repo.loadTasks();
+    records[id]!['remind_at'] = '';
+    expect((await repo.loadTasks()).single.remindAt, '');
+    expect(repo.waiting, 0);
+  });
   test(
     'Offline create edit complete survives refresh and synchronizes once',
     () async {

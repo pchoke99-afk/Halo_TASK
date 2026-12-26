@@ -586,6 +586,9 @@ input[type="checkbox"] {
   text-align: center;
   color: var(--muted);
 }
+.empty.all-done {
+  display: none;
+}
 .empty h2 {
   color: var(--text);
   margin-bottom: 4px;
@@ -1012,59 +1015,184 @@ legend {
   pointer-events: none;
 }
 
-/* Phone: New task stays bottom left, Halo bottom right. */
+/* Phone: a plain list. New task stays bottom left, Halo bottom right. */
 @media (max-width: 760px) {
+  :root {
+    --gutter: 20px;
+  }
   .app {
-    display: block;
-  }
-  .sidebar {
-    position: static;
-    height: auto;
-    padding: calc(env(safe-area-inset-top) + 12px) var(--gutter) 0;
-    background: none;
-    border: 0;
-  }
-  .brand {
-    display: none;
-  }
-  .views {
-    grid-template-columns: repeat(3, auto);
-    margin: 0;
-    padding: 3px;
-    border-radius: 10px;
-    background: var(--glass);
-  }
-  .views button {
-    justify-content: center;
-    gap: 6px;
-  }
-  .views .icon {
-    display: none;
-  }
-  .views b {
-    margin: 0;
-  }
-  .goal {
-    --ring: 84px;
     display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-top: 14px;
+    flex-direction: column;
+    padding: calc(env(safe-area-inset-top) + 14px) var(--gutter)
+      calc(var(--bottom) + 88px);
   }
+  .sidebar,
   .workspace {
-    padding: 16px var(--gutter) calc(var(--bottom) + 84px);
+    display: contents;
+  }
+  .brand,
+  #sync,
+  .views :is(.icon, b),
+  .goal > span,
+  .ring strong,
+  .task .thumb ~ .icon-button,
+  .task:has(.thumb) .files-detail,
+  .finished-today {
+    display: none;
+  }
+  /* The halo sits behind the heading and fades out before the list. */
+  .backdrop {
+    background: linear-gradient(#0a1222, #080b12 45%);
+  }
+  .backdrop svg {
+    left: 82%;
+    top: 40px;
+    width: 640px;
+    height: 640px;
+    opacity: 0.75;
+    mask-image: linear-gradient(#000 50%, #0000 78%);
+    -webkit-mask-image: linear-gradient(#000 50%, #0000 78%);
   }
   .page-heading {
-    flex-wrap: wrap;
+    position: relative;
+    align-items: center;
+    min-height: 60px;
+  }
+  .page-heading h1 {
+    font-size: 30px;
+    line-height: 1.15;
   }
   .toolbar {
-    width: 100%;
+    gap: 0;
+    margin-right: 62px;
   }
+  .goal {
+    --ring: 52px;
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 18px);
+    right: var(--gutter);
+    margin: 0;
+  }
+  .ring circle {
+    stroke-width: 15;
+  }
+  .ring span {
+    font-size: 13px;
+    color: var(--text);
+  }
+  /* Search is an icon until it is used. */
   .search {
-    flex: 1;
+    width: 44px;
+    height: 44px;
+  }
+  .search .icon {
+    left: 13px;
+    top: 13px;
+    width: 18px;
+    height: 18px;
+    z-index: 1;
+    pointer-events: none;
   }
   .search input[type="search"] {
     width: 100%;
+    min-height: 44px;
+    padding: 0 0 0 44px;
+    border-color: transparent;
+    background: transparent;
+    cursor: pointer;
+  }
+  .search:not(:focus-within):has(input:placeholder-shown) ::placeholder {
+    color: transparent;
+  }
+  .search:is(:focus-within, :has(input:not(:placeholder-shown))) {
+    position: absolute;
+    z-index: 3;
+    inset: 8px 0 auto;
+    width: 100%;
+  }
+  .search:is(:focus-within, :has(input:not(:placeholder-shown)))
+    input[type="search"] {
+    padding-right: 12px;
+    border-color: var(--line-strong);
+    background: #0f1522;
+  }
+  .app:has(#search:is(:focus, :not(:placeholder-shown)))
+    :is(.goal, .page-heading > div:first-child) {
+    opacity: 0;
+  }
+  .empty.all-done {
+    display: block;
+  }
+  .views {
+    order: 1;
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    gap: 4px;
+    margin: 14px 0 4px -12px;
+  }
+  .views button {
+    padding: 0 12px;
+    min-height: 36px;
+    border-radius: 18px;
+    font-size: 15px;
+  }
+  .workspace > :not(.page-heading) {
+    order: 2;
+  }
+  .group-title {
+    margin: 22px 0 2px;
+  }
+  .task,
+  .task:hover {
+    gap: 6px;
+    padding: 0;
+    background: none;
+  }
+  .task + .task {
+    border: 0;
+  }
+  .task-check {
+    width: 30px;
+    height: 48px;
+    justify-items: start;
+  }
+  .task-check input {
+    width: 22px;
+    height: 22px;
+  }
+  .task-check .icon {
+    left: 4px;
+    width: 14px;
+    height: 14px;
+  }
+  .task-open {
+    padding: 12px 0;
+    border-radius: 0;
+  }
+  .task + .task > .task-open {
+    box-shadow: 0 -1px var(--glass-line);
+  }
+  .task-title {
+    font-size: 16px;
+  }
+  .task-note {
+    -webkit-line-clamp: 1;
+  }
+  .thumb {
+    width: 44px;
+    height: 44px;
+    margin: 8px 0;
+    border-radius: 8px;
+  }
+  /* Rows fade out before they reach the buttons. */
+  .app::after {
+    content: "";
+    position: fixed;
+    z-index: 1;
+    inset: auto 0 0;
+    height: calc(var(--bottom) + 84px);
+    background: linear-gradient(#080b1200, #080b12 55%);
+    pointer-events: none;
   }
   #add-task {
     left: var(--gutter);
@@ -1072,7 +1200,7 @@ legend {
     min-height: 48px;
     padding: 0 20px 0 16px;
     border-radius: 24px;
-    box-shadow: 0 4px 16px #0008;
+    font-size: 15px;
   }
   .assistant-launcher {
     right: var(--gutter);
@@ -1105,9 +1233,6 @@ legend {
   }
   .composer-actions .send {
     width: 44px;
-  }
-  .task-open {
-    padding-block: 11px;
   }
   .task .icon-button {
     display: none;

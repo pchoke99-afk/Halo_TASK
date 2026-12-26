@@ -371,12 +371,15 @@ class _TaskEditorState extends State<TaskEditor> {
                   if (widget.ready) ...[
                     ..._attachments(),
                     const SizedBox(height: 16),
-                    ..._reminderFields(now),
-                  ] else
+                  ],
+                  ..._reminderFields(now),
+                  if (!widget.ready) ...[
+                    const SizedBox(height: 8),
                     const Text(
-                      'Attachments and reminders appear here once your server has the latest update.',
+                      'Reminds you on this computer only. Your other devices and file attachments need the server update.',
                       style: TextStyle(color: HaloColors.muted, fontSize: 13),
                     ),
+                  ],
                   const SizedBox(height: 16),
                   const _FieldLabel('Priority'),
                   SegmentedButton<TaskPriority>(

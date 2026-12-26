@@ -325,6 +325,43 @@ class TaskRepository {
     await _saveCache(tasks);
   }
 
+  String get _localRemindersKey => 'local-reminders:$userId';
+
+  /// A server without the reminders update drops them, so this device keeps its
+  /// own. They are queued for upload once the server can store them.
+  Future<Map<String, AppTask>> _withReminders(List<RecordModel> records) async {
+    final cached = {for (final task in _loadCache()) task.id: task.remindAt};
+    final local = {
+      ...?(_cacheBox.get(_localRemindersKey) as List?)?.whereType<String>(),
+    };
+    final kept = <String>[];
+    final merged = <String, AppTask>{};
+    for (final record in records) {
+      var task = AppTask.fromRecord(record);
+      final mine = cached[task.id] ?? '';
+      if (mine.isNotEmpty && !record.data.containsKey('remind_at')) {
+        task = task.copyWith(remindAt: mine);
+        kept.add(task.id);
+      } else if (mine.isNotEmpty &&
+          task.remindAt.isEmpty &&
+          local.contains(task.id)) {
+        task = task.copyWith(remindAt: mine);
+        if (!_pendingBox.containsKey(_key(task.id))) {
+          await _pendingBox.put(_key(task.id), {
+            'owner': userId,
+            'type': 'update',
+            'task': task.toMap(),
+          });
+        }
+      }
+      merged[task.id] = task;
+    }
+    if (kept.isNotEmpty || local.isNotEmpty) {
+      await _cacheBox.put(_localRemindersKey, kept);
+    }
+    return merged;
+  }
+
   Iterable<MapEntry<dynamic, Map<String, dynamic>>> _changes() sync* {
     for (final key in List<dynamic>.from(_pendingBox.keys)) {
       final raw = _pendingBox.get(key);
@@ -402,7 +439,7 @@ class TaskRepository {
             ),
       );
       await _recoverLegacy(records);
-      final merged = {for (final r in records) r.id: AppTask.fromRecord(r)};
+      final merged = await _withReminders(records);
       for (final entry in _changes()) {
         final change = entry.value;
         final task = AppTask.fromMap(
@@ -523,7 +560,12 @@ class TaskRepository {
                     pb.collection(tasksCollection).update(task.id, body: body),
               );
             }
-            await _upsert(AppTask.fromRecord(remote!));
+            final saved = AppTask.fromRecord(remote!);
+            await _upsert(
+              remote.data.containsKey('remind_at')
+                  ? saved
+                  : saved.copyWith(remindAt: task.remindAt),
+            );
             break;
           case 'update':
             if (remote == null) {
