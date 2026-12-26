@@ -61,7 +61,7 @@ void main() {
   testWidgets('Signed-out app shows working login form', (tester) async {
     await tester.pumpWidget(const SyncTaskApp());
     await tester.pump();
-    expect(find.text('Log in'), findsNWidgets(2));
+    expect(find.text('Sign in'), findsOneWidget);
     expect(find.byType(TextField), findsNWidgets(2));
   });
   testWidgets('Assistant explains cloud availability when unconfigured', (

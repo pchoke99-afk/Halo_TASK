@@ -2,9 +2,9 @@ name: Browser app
 on:
   push:
     branches: [main, feature/ai-assistant-sahur]
-    paths: ['web/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'notifier/**', '.github/workflows/web.yml']
   pull_request:
-    paths: ['web/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'notifier/**', '.github/workflows/web.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,6 +12,17 @@ concurrency:
   group: web-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  notifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: notifier
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: docker build -t halo-notify-check .
+      - name: Run unit tests in the image
+        run: docker run --rm -v "$PWD/tests:/app/tests:ro" halo-notify-check python -m unittest discover -s tests
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 15

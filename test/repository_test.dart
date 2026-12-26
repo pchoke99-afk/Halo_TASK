@@ -107,6 +107,21 @@ void main() {
       expect(AppTask.fromMap(task.toMap()).estimatedMinutes, 60);
     },
   );
+  test('Edits queued before the upgrade do not clear a reminder', () async {
+    const id = 'ccccccccccccccc';
+    final row = {'id': id, 'user': user, 'title': 'Old', 'remind_at': 'later'};
+    records[id] = {...row};
+    await Hive.box(pendingChangesBoxName).put('$user:$id', {
+      'owner': user,
+      'type': 'update',
+      'task': {'id': id, 'title': 'New'},
+    });
+    online = true;
+    await TaskRepository().syncPendingChanges();
+    expect(records[id]!['title'], 'New');
+    expect(records[id]!['remind_at'], 'later');
+    expect(Hive.box(pendingChangesBoxName), isEmpty);
+  });
   test(
     'Offline create edit complete survives refresh and synchronizes once',
     () async {

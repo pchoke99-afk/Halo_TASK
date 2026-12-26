@@ -1,4 +1,3 @@
-import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:pocketbase/pocketbase.dart';
@@ -6,11 +5,12 @@ import 'package:pocketbase/pocketbase.dart';
 import 'dart:async';
 import 'dart:math';
 
-import 'assistant.dart';
-import 'assistant_rings.dart';
 import 'app_theme.dart';
+import 'assistant_rings.dart';
 import 'session.dart';
+import 'task_files.dart';
 import 'task_progress.dart';
+import 'task_screen.dart';
 
 const pocketBaseUrl = String.fromEnvironment(
   'POCKETBASE_URL',
@@ -23,12 +23,19 @@ const pendingChangesBoxName = 'pending_changes';
 
 late final PocketBase pb;
 
+String newRecordId() {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  final random = Random.secure();
+  return List.generate(15, (_) => chars[random.nextInt(chars.length)]).join();
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Hive.initFlutter();
   await Hive.openBox(tasksCacheBoxName);
   await Hive.openBox(pendingChangesBoxName);
+  await Hive.openBox(taskFilesBoxName);
 
   AuthStore authStore;
   try {
@@ -69,7 +76,7 @@ class SyncTaskApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Halo Sync',
+      title: 'Halo',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
       home: SessionGate(
@@ -129,6 +136,7 @@ class AppTask {
     this.estimatedMinutes = 0,
     this.category = '',
     this.scheduledAt = '',
+    this.remindAt = '',
   });
 
   final String id;
@@ -142,6 +150,9 @@ class AppTask {
   final int estimatedMinutes;
   final String category;
   final String scheduledAt;
+  final String remindAt;
+
+  DateTime? get reminder => DateTime.tryParse(remindAt)?.toLocal();
 
   AppTask copyWith({
     String? id,
@@ -155,6 +166,7 @@ class AppTask {
     int? estimatedMinutes,
     String? category,
     String? scheduledAt,
+    String? remindAt,
   }) {
     return AppTask(
       id: id ?? this.id,
@@ -168,6 +180,7 @@ class AppTask {
       estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
       category: category ?? this.category,
       scheduledAt: scheduledAt ?? this.scheduledAt,
+      remindAt: remindAt ?? this.remindAt,
     );
   }
 
@@ -184,6 +197,7 @@ class AppTask {
       estimatedMinutes: record.getIntValue('estimated_minutes'),
       category: record.getStringValue('category'),
       scheduledAt: record.getStringValue('scheduled_at'),
+      remindAt: record.getStringValue('remind_at'),
     );
   }
 
@@ -202,6 +216,7 @@ class AppTask {
       estimatedMinutes: (map['estimated_minutes'] as num?)?.toInt() ?? 0,
       category: map['category']?.toString() ?? '',
       scheduledAt: map['scheduled_at']?.toString() ?? '',
+      remindAt: map['remind_at']?.toString() ?? '',
     );
   }
 
@@ -214,6 +229,7 @@ class AppTask {
       'is_completed': isCompleted,
       'completed_at': completedAt,
       'created_at': createdAt,
+      'remind_at': remindAt,
       ...schedulingBody(),
     };
   }
@@ -232,6 +248,7 @@ class AppTask {
       'priority': priority.name,
       'is_completed': isCompleted,
       'completed_at': completedAt,
+      'remind_at': remindAt,
       'user': userId,
       if (const bool.fromEnvironment('TASK_SCHEDULING_ENABLED'))
         ...schedulingBody(),
@@ -337,15 +354,8 @@ class TaskRepository {
       final oldId = (change['temp_id'] ?? change['task_id'] ?? key).toString();
       AppTask? task;
       if (change['type'] == 'create' && change['user'] == userId) {
-        final chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-        final random = Random.secure();
         final idKey = 'legacy-id:$userId:$key';
-        final id =
-            _pendingBox.get(idKey) as String? ??
-            List.generate(
-              15,
-              (_) => chars[random.nextInt(chars.length)],
-            ).join();
+        final id = _pendingBox.get(idKey) as String? ?? newRecordId();
         await _pendingBox.put(idKey, id);
         task = AppTask.fromMap({
           ...change,
@@ -421,15 +431,11 @@ class TaskRepository {
     int estimatedMinutes = 0,
     String category = '',
     String scheduledAt = '',
+    String remindAt = '',
+    String? id,
   }) => _serial(() async {
-    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    final random = Random.secure();
-    final recordId = List.generate(
-      15,
-      (_) => chars[random.nextInt(chars.length)],
-    ).join();
     final task = AppTask(
-      id: recordId,
+      id: id ?? newRecordId(),
       title: title,
       description: description,
       priority: priority,
@@ -440,6 +446,7 @@ class TaskRepository {
       estimatedMinutes: estimatedMinutes,
       category: category,
       scheduledAt: scheduledAt,
+      remindAt: remindAt,
     );
     await _upsert(task);
     await _pendingBox.put(_key(task.id), {
@@ -475,6 +482,8 @@ class TaskRepository {
     await _sync();
   });
 
+  int get waiting => _changes().length;
+
   Future<void> syncPendingChanges() => _serial(_sync);
 
   Future<void> _sync() async {
@@ -482,6 +491,11 @@ class TaskRepository {
       final task = AppTask.fromMap(
         Map<String, dynamic>.from(entry.value['task'] as Map),
       );
+      final body = task.toServerBody(userId!);
+      // Edits queued by a version without reminders must not clear one.
+      if (!(entry.value['task'] as Map).containsKey('remind_at')) {
+        body.remove('remind_at');
+      }
       try {
         RecordModel? remote;
         try {
@@ -500,16 +514,13 @@ class TaskRepository {
               remote = await _network(
                 () => pb
                     .collection(tasksCollection)
-                    .create(
-                      body: {'id': task.id, ...task.toServerBody(userId!)},
-                    ),
+                    .create(body: {'id': task.id, ...body}),
               );
             } else {
               // Stable record IDs make a retry after a lost response idempotent.
               remote = await _network(
-                () => pb
-                    .collection(tasksCollection)
-                    .update(task.id, body: task.toServerBody(userId!)),
+                () =>
+                    pb.collection(tasksCollection).update(task.id, body: body),
               );
             }
             await _upsert(AppTask.fromRecord(remote!));
@@ -521,9 +532,7 @@ class TaskRepository {
               );
             }
             await _network(
-              () => pb
-                  .collection(tasksCollection)
-                  .update(task.id, body: task.toServerBody(userId!)),
+              () => pb.collection(tasksCollection).update(task.id, body: body),
             );
             break;
           case 'delete':
@@ -586,7 +595,9 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
 
       setState(() {
-        _message = 'Login failed. Check your email and password.';
+        _message = error is ClientException && error.statusCode == 0
+            ? 'Could not reach your server. Check that Tailscale is connected.'
+            : 'That email and password did not match. Try again.';
       });
     } finally {
       if (mounted) {
@@ -605,786 +616,61 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Halo Sync')),
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'Log in',
-                  style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: AssistantRings(size: 52),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
+                const Text(
+                  'Sign in to Halo',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 20),
                 TextField(
                   controller: _emailController,
+                  autofocus: true,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Email',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(labelText: 'Email'),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 TextField(
                   controller: _passwordController,
                   obscureText: true,
                   onSubmitted: (_) => _login(),
-                  decoration: const InputDecoration(
-                    labelText: 'Password',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(labelText: 'Password'),
                 ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _isLoading ? null : _login,
-                    child: _isLoading
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Log in'),
-                  ),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: _isLoading ? null : _login,
+                  child: _isLoading
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Sign in'),
                 ),
-                if (_message.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Text(_message),
-                ],
+                const SizedBox(height: 14),
+                if (_message.isNotEmpty)
+                  Text(_message, style: const TextStyle(color: HaloColors.late))
+                else
+                  const Text(
+                    'Halo runs on your home server, so Tailscale must be connected.',
+                    style: TextStyle(color: HaloColors.muted, fontSize: 13),
+                  ),
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class TaskScreen extends StatefulWidget {
-  const TaskScreen({super.key});
-
-  @override
-  State<TaskScreen> createState() => _TaskScreenState();
-}
-
-class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
-  final _repository = TaskRepository();
-
-  late final ConfettiController _confettiController;
-  late final DailyTaskProgress _progress;
-  static const _taskTopic = '$tasksCollection/*';
-  bool _subscribed = false;
-
-  List<AppTask> _tasks = [];
-  bool _isLoading = true;
-  Timer? _syncTimer;
-  bool _syncing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _progress = _repository.loadProgress();
-    _confettiController = ConfettiController(
-      duration: const Duration(milliseconds: 1800),
-    );
-    WidgetsBinding.instance.addObserver(this);
-    _syncTimer = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => _initialize(),
-    );
-    _initialize();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _initialize();
-  }
-
-  Future<void> _initialize() async {
-    if (_syncing) return;
-    _syncing = true;
-    try {
-      await _repository.syncPendingChanges();
-      await _reloadTasks();
-      if (mounted && !_subscribed) {
-        try {
-          await pb.realtime.subscribe(_taskTopic, _onTaskChange);
-          if (mounted) {
-            _subscribed = true;
-          } else {
-            await _unsubscribeTasks();
-          }
-        } catch (_) {
-          // The SDK registers the callback before it connects.
-          await _unsubscribeTasks();
-        }
-      }
-    } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
-    } finally {
-      _syncing = false;
-    }
-  }
-
-  void _onTaskChange(Object? _) {
-    if (mounted) unawaited(_reloadTasks());
-  }
-
-  Future<void> _unsubscribeTasks() => pb.realtime
-      .unsubscribeByTopicAndListener(_taskTopic, _onTaskChange)
-      .catchError((_) {});
-
-  void _rememberCompletions(Iterable<AppTask> tasks) {
-    final changed = _progress.observe(
-      tasks.map(
-        (task) => (
-          id: task.id,
-          completed: task.isCompleted,
-          completedAt: task.completedAt,
-        ),
-      ),
-      DateTime.now(),
-    );
-    if (changed) {
-      unawaited(_repository.saveProgress(_progress).catchError((_) {}));
-    }
-  }
-
-  Future<void> _reloadTasks() async {
-    List<AppTask> tasks;
-    try {
-      tasks = await _repository.loadTasks();
-    } catch (_) {
-      return;
-    }
-    if (!mounted) return;
-
-    _rememberCompletions(tasks);
-    setState(() {
-      _tasks = _sortTasks(tasks);
-      _isLoading = false;
-    });
-  }
-
-  List<AppTask> _sortTasks(Iterable<AppTask> tasks) {
-    final sorted = List<AppTask>.from(tasks);
-
-    sorted.sort((a, b) {
-      if (a.isCompleted != b.isCompleted) {
-        return a.isCompleted ? 1 : -1;
-      }
-      final priorityCompare = a.priority.sortOrder.compareTo(
-        b.priority.sortOrder,
-      );
-
-      if (priorityCompare != 0) return priorityCompare;
-
-      return b.createdAt.compareTo(a.createdAt);
-    });
-
-    return sorted;
-  }
-
-  void _replaceTask(AppTask updated) {
-    _rememberCompletions([updated]);
-    setState(() {
-      final index = _tasks.indexWhere((task) => task.id == updated.id);
-
-      if (index == -1) {
-        _tasks.add(updated);
-      } else {
-        _tasks[index] = updated;
-      }
-
-      _tasks = _sortTasks(_tasks);
-    });
-  }
-
-  Future<void> _showTaskDialog({AppTask? task}) async {
-    final titleController = TextEditingController(text: task?.title ?? '');
-    final descriptionController = TextEditingController(
-      text: task?.description ?? '',
-    );
-
-    var selectedPriority = task?.priority ?? TaskPriority.normal;
-    final dueController = TextEditingController(text: task?.dueAt ?? '');
-    final durationController = TextEditingController(
-      text: (task?.estimatedMinutes ?? 0).toString(),
-    );
-    final categoryController = TextEditingController(
-      text: task?.category ?? '',
-    );
-    String? metadataError;
-
-    final result = await showDialog<_TaskFormResult>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: Text(task == null ? 'Add Task' : 'Edit Task'),
-              content: SizedBox(
-                width: 420,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextField(
-                        controller: titleController,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Title',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: descriptionController,
-                        maxLines: 3,
-                        decoration: const InputDecoration(
-                          labelText: 'Description',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<TaskPriority>(
-                        initialValue: selectedPriority,
-                        decoration: const InputDecoration(
-                          labelText: 'Priority',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: TaskPriority.values
-                            .map(
-                              (priority) => DropdownMenuItem(
-                                value: priority,
-                                child: Text(priority.label),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (priority) {
-                          if (priority == null) return;
-                          setDialogState(() => selectedPriority = priority);
-                        },
-                      ),
-                      if (const bool.fromEnvironment(
-                        'TASK_SCHEDULING_ENABLED',
-                      )) ...[
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                icon: const Icon(Icons.event_outlined),
-                                label: Text(
-                                  dueController.text.isEmpty
-                                      ? 'Choose due date (optional)'
-                                      : 'Due: ${DateTime.tryParse(dueController.text)?.toLocal() ?? dueController.text}',
-                                ),
-                                onPressed: () async {
-                                  final now = DateTime.now();
-                                  final current =
-                                      DateTime.tryParse(dueController.text)
-                                          ?.toLocal() ??
-                                      now;
-                                  final selected = await showDatePicker(
-                                    context: context,
-                                    initialDate: current,
-                                    firstDate: DateTime(2000),
-                                    lastDate: DateTime(2100),
-                                  );
-                                  if (selected == null || !context.mounted) {
-                                    return;
-                                  }
-                                  final time = await showTimePicker(
-                                    context: context,
-                                    initialTime: TimeOfDay.fromDateTime(
-                                      current,
-                                    ),
-                                  );
-                                  if (time == null || !context.mounted) return;
-                                  setDialogState(
-                                    () => dueController.text = DateTime(
-                                      selected.year,
-                                      selected.month,
-                                      selected.day,
-                                      time.hour,
-                                      time.minute,
-                                    ).toUtc().toIso8601String(),
-                                  );
-                                },
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Clear due date',
-                              onPressed: () =>
-                                  setDialogState(() => dueController.clear()),
-                              icon: const Icon(Icons.clear),
-                            ),
-                          ],
-                        ),
-                        TextField(
-                          controller: durationController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Estimated minutes (0 if unknown)',
-                          ),
-                        ),
-                        TextField(
-                          controller: categoryController,
-                          maxLength: 80,
-                          decoration: const InputDecoration(
-                            labelText: 'Category',
-                          ),
-                        ),
-                        if (metadataError != null) Text(metadataError!),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    FocusScope.of(dialogContext).unfocus();
-                    Navigator.of(dialogContext).pop();
-                  },
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    final title = titleController.text.trim();
-                    if (title.isEmpty) return;
-
-                    final due = dueController.text.trim();
-                    final minutes = int.tryParse(durationController.text);
-                    if (const bool.fromEnvironment('TASK_SCHEDULING_ENABLED')) {
-                      final parsed = DateTime.tryParse(due);
-                      if ((due.isNotEmpty &&
-                              (parsed == null ||
-                                  !RegExp(r'(Z|[+-]\d{2}:\d{2})$')
-                                      .hasMatch(due))) ||
-                          minutes == null ||
-                          minutes < 0 ||
-                          minutes > 10080) {
-                        setDialogState(
-                          () => metadataError = 'Choose a due date and enter a duration from 0 to 10080 minutes.',
-                        );
-                        return;
-                      }
-                    }
-                    final result = _TaskFormResult(
-                      title: title,
-                      description: descriptionController.text.trim(),
-                      priority: selectedPriority,
-                      dueAt: due.isEmpty
-                          ? ''
-                          : DateTime.parse(due).toUtc().toIso8601String(),
-                      estimatedMinutes: minutes ?? 0,
-                      category: categoryController.text.trim(),
-                    );
-
-                    FocusScope.of(dialogContext).unfocus();
-                    Navigator.of(dialogContext).pop(result);
-                  },
-                  child: Text(task == null ? 'Add Task' : 'Save'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    titleController.dispose();
-    descriptionController.dispose();
-    dueController.dispose();
-    durationController.dispose();
-    categoryController.dispose();
-
-    if (result == null || !mounted) return;
-
-    if (task == null) {
-      final created = await _repository.createTask(
-        title: result.title,
-        description: result.description,
-        priority: result.priority,
-        dueAt: result.dueAt,
-        estimatedMinutes: result.estimatedMinutes,
-        category: result.category,
-      );
-
-      if (!mounted) return;
-      _replaceTask(created);
-      return;
-    }
-
-    final updated = task.copyWith(
-      title: result.title,
-      description: result.description,
-      priority: result.priority,
-      dueAt: result.dueAt,
-      estimatedMinutes: result.estimatedMinutes,
-      category: result.category,
-    );
-
-    _replaceTask(updated);
-    await _repository.updateTask(updated);
-  }
-
-  Future<void> _toggleTask(AppTask task, bool isCompleted) async {
-    final updated = task.copyWith(
-      isCompleted: isCompleted,
-      completedAt: isCompleted ? DateTime.now().toUtc().toIso8601String() : '',
-    );
-
-    // Update the checkbox first so the UI responds instantly.
-    _replaceTask(updated);
-
-    // Fire celebration immediately after the task becomes complete.
-    if (isCompleted) {
-      _startCelebration();
-    }
-
-    await _repository.updateTask(updated);
-  }
-
-  void _startCelebration() {
-    if (!mounted || MediaQuery.disableAnimationsOf(context)) return;
-
-    // Restarting the controller makes every completion trigger immediately,
-    // even when a previous burst is still finishing.
-    _confettiController
-      ..stop()
-      ..play();
-  }
-
-  Future<void> _deleteTaskWithUndo(AppTask task) async {
-    final originalIndex = _tasks.indexWhere((item) => item.id == task.id);
-    if (originalIndex == -1) return;
-
-    setState(() => _tasks.removeAt(originalIndex));
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-
-    var undone = false;
-
-    final controller = ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Task deleted'),
-        duration: const Duration(seconds: 5),
-        action: SnackBarAction(
-          label: 'UNDO',
-          onPressed: () {
-            undone = true;
-            if (!mounted) return;
-
-            setState(() {
-              _tasks.add(task);
-              _tasks = _sortTasks(_tasks);
-            });
-          },
-        ),
-      ),
-    );
-
-    await controller.closed;
-
-    if (!undone) {
-      await _repository.deleteTask(task);
-    }
-  }
-
-  @override
-  void dispose() {
-    _syncTimer?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
-    unawaited(_unsubscribeTasks());
-    _confettiController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final completed = _progress.completedOn(DateTime.now());
-    final remaining = _tasks.where((task) => !task.isCompleted).length;
-    return Stack(
-      children: [
-        Scaffold(
-          appBar: AppBar(
-            title: const Text('My Tasks'),
-            actions: [
-              IconButton(
-                tooltip: 'Sync tasks',
-                icon: const Icon(Icons.sync),
-                onPressed: _initialize,
-              ),
-              IconButton(
-                tooltip: 'Sign out',
-                icon: const Icon(Icons.logout),
-                onPressed: () => pb.authStore.clear(),
-              ),
-            ],
-          ),
-          body: _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
-                  children: [
-                    _ProgressHeader(completed: completed, remaining: remaining),
-                    const Divider(height: 1),
-                    Expanded(
-                      child: _tasks.isEmpty
-                          ? const Center(child: Text('No tasks yet'))
-                          : ListView.builder(
-                              itemCount: _tasks.length,
-                              itemBuilder: (context, index) {
-                                final task = _tasks[index];
-
-                                return _TaskTile(
-                                  key: ValueKey(task.id),
-                                  task: task,
-                                  onChanged: (value) {
-                                    if (value == null) return;
-                                    _toggleTask(task, value);
-                                  },
-                                  onEdit: () => _showTaskDialog(task: task),
-                                  onDelete: () => _deleteTaskWithUndo(task),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-          floatingActionButton: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Tooltip(
-                message: 'Chat with Halo',
-                child: Semantics(
-                  button: true,
-                  label: 'Chat with Halo',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(24),
-                    onTap: () async {
-                      await showDialog<void>(
-                        context: context,
-                        builder: (dialogContext) => Dialog(
-                          insetPadding: const EdgeInsets.all(16),
-                          clipBehavior: Clip.antiAlias,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                          child: SizedBox(
-                            width: 440,
-                            height:
-                                (MediaQuery.sizeOf(dialogContext).height - 48)
-                                    .clamp(240.0, 680.0),
-                            child: AssistantScreen(client: AssistantClient(pb)),
-                          ),
-                        ),
-                      );
-                      if (mounted) await _initialize();
-                    },
-                    child: const AssistantRings(
-                      size: 52,
-                      animateOnHover: true,
-                      animateWhenIdle: true,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              FloatingActionButton(
-                onPressed: _showTaskDialog,
-                child: const Icon(Icons.add),
-              ),
-            ],
-          ),
-        ),
-
-        // The confetti widget stays mounted permanently. Only the controller
-        // starts/stops it. This removes the delayed first burst.
-        Positioned.fill(
-          child: IgnorePointer(
-            child: Center(
-              child: ConfettiWidget(
-                confettiController: _confettiController,
-                blastDirectionality: BlastDirectionality.explosive,
-                shouldLoop: false,
-                numberOfParticles: 90,
-                emissionFrequency: 0.12,
-                gravity: 0.16,
-                maxBlastForce: 38,
-                minBlastForce: 18,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _TaskFormResult {
-  const _TaskFormResult({
-    required this.title,
-    required this.description,
-    required this.priority,
-    required this.dueAt,
-    required this.estimatedMinutes,
-    required this.category,
-  });
-  final String title;
-  final String description;
-  final TaskPriority priority;
-  final String dueAt;
-  final int estimatedMinutes;
-  final String category;
-}
-
-class _ProgressHeader extends StatelessWidget {
-  const _ProgressHeader({required this.completed, required this.remaining});
-
-  final int completed;
-  final int remaining;
-
-  @override
-  Widget build(BuildContext context) {
-    const goal = DailyTaskProgress.goal;
-    final progress = min(completed / goal, 1.0);
-    final goalMet = completed >= goal;
-    final theme = Theme.of(context);
-    final color = goalMet ? const Color(0xFF94EFCD) : theme.colorScheme.primary;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    goalMet
-                        ? 'Goal reached · $completed done today'
-                        : '$completed of $goal tasks done today',
-                    style: theme.textTheme.titleMedium?.copyWith(color: color),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Text(
-                '${(progress * 100).round()}%',
-                style: theme.textTheme.headlineSmall?.copyWith(color: color),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: progress),
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 320),
-              builder: (context, value, _) {
-                return LinearProgressIndicator(
-                  value: value,
-                  minHeight: 10,
-                  color: color,
-                  semanticsLabel: 'Daily task goal',
-                  semanticsValue: '$completed done today, goal $goal',
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            remaining == 0
-                ? 'All caught up'
-                : '$remaining ${remaining == 1 ? 'task' : 'tasks'} left to do',
-            style: theme.textTheme.bodyMedium,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TaskTile extends StatelessWidget {
-  const _TaskTile({
-    super.key,
-    required this.task,
-    required this.onChanged,
-    required this.onEdit,
-    required this.onDelete,
-  });
-
-  final AppTask task;
-  final ValueChanged<bool?> onChanged;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: CheckboxListTile(
-            value: task.isCompleted,
-            onChanged: onChanged,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: Text(
-              task.title,
-              style: TextStyle(
-                decoration: task.isCompleted
-                    ? TextDecoration.lineThrough
-                    : TextDecoration.none,
-              ),
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (task.description.isNotEmpty) Text(task.description),
-                if (task.dueAt.isNotEmpty)
-                  Text(
-                    'Due: ${DateTime.tryParse(task.dueAt)?.toLocal() ?? task.dueAt}',
-                  ),
-                if (task.estimatedMinutes > 0)
-                  Text('${task.estimatedMinutes} min estimated'),
-                if (task.category.isNotEmpty) Text(task.category),
-                if (task.scheduledAt.isNotEmpty)
-                  Text(
-                    'Scheduled: ${DateTime.tryParse(task.scheduledAt)?.toLocal() ?? task.scheduledAt}',
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    task.priority.label,
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        IconButton(
-          icon: const Icon(Icons.edit_outlined),
-          tooltip: 'Edit task',
-          onPressed: onEdit,
-        ),
-        IconButton(
-          icon: const Icon(Icons.delete_outline),
-          tooltip: 'Delete task',
-          onPressed: onDelete,
-        ),
-        const SizedBox(width: 12),
-      ],
     );
   }
 }

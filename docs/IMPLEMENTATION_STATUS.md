@@ -35,3 +35,9 @@ The user declined paid Apple Developer enrollment. No payment or TestFlight uplo
 ## Browser app and Halo (November 2026)
 
 The native iOS source is removed. `web/` provides a standalone HTML/CSS/JavaScript frontend using the existing PocketBase/AI service, with a private Tailscale HTTPS reverse proxy. Desktop builds now use the shared dark navy theme and a smaller animated Halo launcher. Dancing GIF and unused animation dependencies are removed; confetti remains. See [web deployment and browser limitations](WEB.md).
+
+## Redesign, attachments and reminders (December 2026)
+
+Desktop and browser apps share one layout: sidebar, **New task** at the bottom left, Halo at the bottom right. Tasks gained screenshots, files and reminders. Mac and Windows schedule reminders with the operating system; browsers and iPhone use the `notifier/` push service.
+
+Not yet done: the PocketBase migration and notifier have not been applied to production, and delivery to a real iPhone, Mac and Windows computer has not been confirmed. See [attachments and reminders](WEB.md#attachments-and-reminders).

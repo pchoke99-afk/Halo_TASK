@@ -2,9 +2,9 @@
 
 The native iOS target has been retired. `web/` is a standalone HTML, CSS, and JavaScript app; it does not require Flutter, an Apple Developer subscription, certificates, or periodic re-signing. Mac, Windows, Android, and Linux source remain available.
 
-The web app connects to the **same existing PocketBase tasks and Python/Ollama assistant**. No new database or migration is needed. It includes the dark theme, Halo's blue rings, hover animation, task creation/editing/completion/deletion, filters, confetti, offline edits, conversation history, and explicit AI proposal approval.
+The web app connects to the **same existing PocketBase tasks and Python/Ollama assistant**. It includes task creation/editing/completion/deletion with undo, search, screenshots and files, reminders, offline edits, conversation history, and explicit AI proposal approval.
 
-The daily goal is three completed tasks, resetting at local midnight. Completing more tasks keeps the bar at 100%. Deleting a completed task keeps its daily credit, while reopening it removes that credit. An “All caught up” message shows when there are no open tasks. Today's completion IDs are saved per account on each device or browser. Other devices count completions when they sync the task records. A completion deleted before another device sees it cannot be recovered there. The Mac and Windows apps use the same goal.
+The daily goal is three completed tasks, resetting at local midnight. Completing more tasks keeps the bar at 100%. Deleting a completed task keeps its daily credit, while reopening it removes that credit. Today's completion IDs are saved per account on each device or browser. Other devices count completions when they sync the task records. A completion deleted before another device sees it cannot be recovered there. The Mac and Windows apps use the same goal.
 
 ## Build
 
@@ -52,6 +52,21 @@ sudo docker compose -p sync-task-web up -d --no-deps web
 Check the address with `tailscale serve status`. Open its **https://…ts.net/** URL with Tailscale connected on your iPhone, then sign in with your existing task account. Safari → Share → **Add to Home Screen** adds the browser app. Delete the old native iOS app on the phone only after confirming the browser shows your tasks; any unsynced native edits should be synchronized first.
 
 The server must remain powered on and connected for synchronization and AI. The browser frontend does not require the Mac or its SSH tunnel. Tailscale Serve shares inside your tailnet; do **not** use Funnel or open router ports for this deployment.
+
+## Attachments and reminders
+
+Both need `pb_migrations/1798300000_reminders_and_files.js` on PocketBase. It adds an optional `remind_at` field to tasks and an owner-only `task_files` collection, and leaves existing tasks and rules alone. Until it is applied, the apps hide these features. **Back up `pb_data` before applying it, and try it on a copy first.** It has no automatic rollback: restore the backup to undo it.
+
+Files are limited to 10 MB each and 10 per task. They are private to the account, and files added offline upload later.
+
+Phone notifications also need the small service in `notifier/`. It is a separate Compose project, listens only on `127.0.0.1:8082`, and is reached through the web app's existing private HTTPS address. It keeps each subscribed device's push address and PocketBase session token in its own volume, so treat that volume as sensitive. The server needs outbound internet access to reach Apple, Google, Mozilla or Microsoft push services.
+
+```sh
+cd ~/services/halo-notify
+sudo docker compose -p halo-notify up -d --build
+```
+
+On the iPhone (iOS 16.4 or later): open Halo in Safari, choose Share → **Add to Home Screen**, open it from the new icon, then turn on notifications from the menu. Safari tabs cannot receive notifications on iPhone. The icon badge shows open tasks and updates when Halo is opened. A home screen widget is not possible for a web app.
 
 ## Google Calendar for the browser
 

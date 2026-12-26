@@ -8,13 +8,13 @@ The iPhone version is now an **HTML/JavaScript web app** in `web/`. Open it in S
 
 [Browser setup, private Ubuntu hosting, and Google Calendar](docs/WEB.md).
 
-The app uses a dark navy theme, a smaller **Halo** launcher with three glowing blue rings and hover animation, and confetti when tasks are completed.
+Tasks can hold screenshots and files, and reminders arrive as notifications on Mac, Windows, and iPhone. These need a [one-time server update](docs/WEB.md#attachments-and-reminders).
 
 ## Windows download
 
-[Download a Windows build from GitHub Actions](https://github.com/pchoke99-afk/sync_task_app_between_different_OS/actions/workflows/windows.yml).
+[Download a Windows build from GitHub Actions](https://github.com/pchoke99-afk/Halo_TASK/actions/workflows/windows.yml).
 
-Choose a successful **Windows download** run, download **Sync-Task-Windows-x64** under Artifacts, and extract both ZIP layers. Keep the executable, DLLs, and `data` folder together. While this work is on its feature branch, select `feature/ai-assistant-sahur`.
+Choose a successful **Desktop builds** run, download **Sync-Task-Windows-x64** under Artifacts, and extract both ZIP layers. Keep the executable, DLLs, and `data` folder together. While this work is on its feature branch, select `feature/ai-assistant-sahur`.
 
 [Windows setup and server connection](docs/WINDOWS.md) covers Tailscale, the SSH tunnel, Google Calendar, prerequisites, and building locally. Windows builds are produced on a Windows runner. Mac and Windows provide microphone dictation and pasted-image OCR using their native local services.
 

@@ -1,4 +1,4 @@
-name: Windows download
+name: Desktop builds
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  group: desktop-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -43,3 +43,17 @@ jobs:
           path: Sync-Task-Windows-x64.zip
           retention-days: 30
           if-no-files-found: error
+
+  # Checks that the Mac app compiles. Build the copy you install on your own Mac.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.2'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build macos --release --dart-define=AI_BACKEND_URL=http://127.0.0.1:18080

@@ -2,8 +2,8 @@
 
 ## Download
 
-1. Open https://github.com/pchoke99-afk/sync_task_app_between_different_OS/actions/workflows/windows.yml.
-2. Select a successful **Windows download** run for the branch you want. While the changes are under review, choose `feature/ai-assistant-sahur`.
+1. Open https://github.com/pchoke99-afk/Halo_TASK/actions/workflows/windows.yml.
+2. Select a successful **Desktop builds** run for the branch you want. While the changes are under review, choose `feature/ai-assistant-sahur`.
 3. Sign in to GitHub and download **Sync-Task-Windows-x64** under Artifacts.
 4. Extract the downloaded archive and then extract `Sync-Task-Windows-x64.zip`. Keep the entire extracted folder together: the `.exe`, DLLs, and `data` directory are all required.
 5. Run `sync_task_app.exe`. This portable ZIP is for Windows x64; it is not a Store installer and is not code-signed.
@@ -26,7 +26,8 @@ If `ssh` is unavailable, install the Windows **OpenSSH Client** optional feature
 
 ## Supported features
 
-- Task sign-in, synchronization, offline task editing, and the cute Sahur chat UI.
+- Task sign-in, synchronization, offline task editing, and the Halo assistant.
+- Screenshots and files on tasks: paste with Ctrl+V, drag in, or use the button. Reminders are handed to Windows, so they appear even when Halo is closed. A reminder set on another device is scheduled here the next time Halo is open and syncs. Both need the [server update](WEB.md#attachments-and-reminders).
 - AI task proposals and explicit approval before task changes.
 - Google Calendar busy-time access using Desktop OAuth and the Windows default browser. Connect separately on Windows; the Mac's Keychain and Google tokens are not copied. Enter the client ID and client secret from your local Desktop OAuth JSON in the app's setup dialog. Tokens are saved using the Windows secure-storage provider.
 - Calendar reads your primary calendar's busy intervals for the next 14 days, never creates or edits Google events. Add your Google account as a test user while the OAuth app is in Testing. Google may require reconnection when test-mode authorization expires.
@@ -38,8 +39,8 @@ If `ssh` is unavailable, install the Windows **OpenSSH Client** optional feature
 Install Flutter 3.47.2 and Visual Studio with **Desktop development with C++**, then:
 
 ```powershell
-git clone https://github.com/pchoke99-afk/sync_task_app_between_different_OS.git
-cd sync_task_app_between_different_OS
+git clone https://github.com/pchoke99-afk/Halo_TASK.git
+cd Halo_TASK
 git switch feature/ai-assistant-sahur
 flutter pub get
 flutter analyze
