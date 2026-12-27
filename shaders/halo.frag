@@ -56,7 +56,10 @@ vec3 stars(vec2 at, float cell, float time) {
 
 const float HALF_WIDTH = 0.135;
 const float LENS = 2.8;
-const vec3 SUN = vec3(-0.42, 0.28, 0.86);
+const float RELIEF = 0.040; // height of the tallest peaks and the side walls
+const float TREES = 560.0; // trees that fit once around the ring
+// Low and to the side: golden hour over the middle of the view.
+const vec3 SUN = vec3(-0.70, 0.30, 0.62);
 // The mirror below the ring: which way it faces, and how far down it lies.
 const vec3 MIRROR = vec3(0.0, 0.98639, -0.16441);
 const float MIRROR_DEPTH = 0.70;
@@ -80,9 +83,59 @@ float blocked(vec2 p, float time) {
   return 1.0 - smoothstep(HALF_WIDTH - 0.01, HALF_WIDTH + 0.01, min(far, near));
 }
 
+// One tree per grid cell, each with its own place, size and tint, so a whole
+// forest costs the same as a single tree. Returns height and tint.
+vec2 tree(vec3 q, float wood) {
+  vec2 grid = vec2(atan(q.z, q.x) * TREES / 6.2831853, q.y * TREES / 6.2831853);
+  grid.x += 0.5 * mod(floor(grid.y), 2.0);
+  grid += (vec2(noise(q * 70.0), noise(q * 70.0 + 9.0)) - 0.5) * 1.3;
+  vec2 cell = floor(grid);
+  float pick = hash(vec3(cell, 21.0));
+  float size = 0.26 + 0.22 * hash(vec3(cell, 23.0));
+  vec2 stem = 0.5 + (vec2(hash(vec3(cell, 27.0)), hash(vec3(cell, 29.0))) - 0.5) *
+      (1.0 - 2.0 * size);
+  float away = length(grid - cell - stem) / size;
+  float crown = sqrt(max(1.0 - away * away, 0.0));
+  return vec2(crown * step(pick, wood) * (0.55 + 0.45 * pick), pick);
+}
+
+// The land at a point on the inner face: x is its height, y how far it is
+// above the shoreline, z the tree cover there and w the tree tint.
+vec4 terrain(vec3 q) {
+  float land = layers(q * vec3(5.0, 7.0, 5.0)) - 0.462;
+  float ridge = 1.0 - abs(2.0 * noise(q * 15.0 + 5.0) - 1.0);
+  float rough = noise(q * 52.0);
+  float hills = clamp(land * 5.0, 0.0, 1.0);
+  float rise = hills * (0.12 + 0.88 * ridge * ridge * hills) + hills * rough * 0.10;
+  float wood = smoothstep(0.40, 0.62, noise(q * 11.0 + 40.0)) *
+      smoothstep(0.02, 0.05, land) * smoothstep(0.62, 0.40, rise);
+  vec2 leaf = tree(q, wood * 0.92);
+  return vec4(max(rise * RELIEF * 0.86, 0.0) + leaf.x * 0.0085, land, leaf.x, leaf.y);
+}
+
+// Height including the side walls that hold the air in.
+float relief(vec3 q) {
+  return max(terrain(q).x, RELIEF * smoothstep(HALF_WIDTH - 0.010, HALF_WIDTH - 0.007, abs(q.y)));
+}
+
+// Walks from the ground toward the sun. Near misses count too, which is what
+// makes the shadow edges soft.
+float sunlit(vec3 hit, vec3 sun, float turn) {
+  float open = 1.0;
+  float walk = 0.004;
+  for (int i = 0; i < 9; i++) {
+    vec3 at = hit + sun * walk;
+    float gap = 1.0 - length(at.xz) - relief(spin(at, turn));
+    open = min(open, 0.5 + 9.0 * gap / walk);
+    walk *= 1.42;
+  }
+  open = clamp(open, 0.0, 1.0);
+  return open * open * (3.0 - 2.0 * open);
+}
+
 // Draws the ring over the given color: land and sea on the inner face, plated metal
 // on the outer one. The world turns; its sun stays put.
-vec3 ring(vec3 color, vec3 eye, vec3 ray, float pixel, float time) {
+vec3 ring(vec3 color, vec3 eye, vec3 ray, float pixel, float time, bool fine) {
   float a = dot(ray.xz, ray.xz);
   float b = dot(eye.xz, ray.xz);
   float d = b * b - a * (dot(eye.xz, eye.xz) - 1.0);
@@ -101,33 +154,107 @@ vec3 ring(vec3 color, vec3 eye, vec3 ray, float pixel, float time) {
   float off = max(y - HALF_WIDTH, 0.0);
   float ends = smoothstep(0.0, 0.25, root);
   // Air glow: a tight line, then the wide bloom around it.
-  color += (vec3(0.13, 0.36, 0.74) * exp(-off * 30.0) +
+  color += (mix(vec3(0.13, 0.32, 0.70), vec3(0.62, 0.34, 0.20), smoothstep(0.9, 0.25, light) * 0.6) * exp(-off * 30.0) +
       vec3(0.025, 0.070, 0.17) * exp(-off * 7.0)) * (0.08 + 0.62 * light) * ends;
-  if (t > 0.0 && y < HALF_WIDTH + edge) {
+  if (t > 0.0 && y < HALF_WIDTH + edge + RELIEF) {
+    float solid = 0.0;
+    if (fine) {
+      // Displacement: step through the layer of air above the ground until
+      // the view meets a hill, a tree or a wall.
+      float top = 1.0 - RELIEF;
+      float skim = b * b - a * (dot(eye.xz, eye.xz) - top * top);
+      float from = (-b + sqrt(max(skim, 0.0))) / a;
+      float stride = (t - from) / 12.0;
+      float low = from;
+      float high = t;
+      float found = 0.0;
+      for (int i = 0; i < 12; i++) {
+        float next = from + stride * (float(i) + 1.0);
+        vec3 at = eye + ray * next;
+        float under = step(1.0 - length(at.xz), relief(spin(at, turn))) *
+            step(abs(at.y), HALF_WIDTH);
+        if (found < 0.5) {
+          if (under > 0.5) {
+            high = next;
+            found = 1.0;
+          } else {
+            low = next;
+          }
+        }
+      }
+      for (int i = 0; i < 4; i++) {
+        float middle = (low + high) * 0.5;
+        vec3 at = eye + ray * middle;
+        if (1.0 - length(at.xz) < relief(spin(at, turn)) && abs(at.y) < HALF_WIDTH) high = middle;
+        else low = middle;
+      }
+      // Seen over the top of a side wall, whose outer face is solid.
+      solid = found * step(HALF_WIDTH, abs(eye.y + ray.y * from));
+      t = high;
+      hit = eye + ray * t;
+      y = abs(hit.y);
+    }
+    normal = normalize(vec3(-hit.x, 0.0, -hit.z));
     vec3 q = spin(hit, turn);
-    float land = layers(q * vec3(5.0, 7.0, 5.0));
-    float detail = noise(q * 46.0);
-    vec3 ground = mix(vec3(0.012, 0.070, 0.18), vec3(0.03, 0.24, 0.38),
-        smoothstep(0.36, 0.50, land));
-    float shore = smoothstep(0.495, 0.52, land + detail * 0.03);
-    // Sunlight glancing off the sea.
-    float glint = pow(max(dot(reflect(ray, normal), sun), 0.0), 18.0);
-    ground += vec3(1.0, 0.82, 0.58) * glint * 0.55 * (0.6 + 0.6 * detail);
-    vec3 soil = mix(vec3(0.09, 0.20, 0.11), vec3(0.34, 0.30, 0.20),
-        smoothstep(0.52, 0.66, land + detail * 0.08));
-    ground = mix(ground, soil, shore);
+    vec4 here = terrain(q);
+    float wall = smoothstep(HALF_WIDTH - 0.010, HALF_WIDTH - 0.007, y);
+    vec3 face = normal;
+    float shade = 1.0;
+    if (fine) {
+      float gap = max(edge * 0.7, 0.0016);
+      vec3 side = vec3(-normal.z, 0.0, normal.x);
+      float level = here.x;
+      float slopeA = terrain(spin(hit + side * gap, turn)).x - level;
+      float slopeB = terrain(spin(hit + vec3(0.0, gap, 0.0), turn)).x - level;
+      face = normalize(normal - (side * slopeA + vec3(0.0, slopeB, 0.0)) / gap * (1.0 - wall));
+      shade = sunlit(hit + normal * 0.0015, sun, turn);
+    }
+    float height = here.x / RELIEF;
+    float land = here.y;
+    float shore = smoothstep(0.004, 0.012, land);
+    float grit = noise(q * 120.0);
+    float mottle = noise(q * 31.0 + 11.0);
+    float steep = 1.0 - clamp(dot(face, normal), 0.0, 1.0);
+
+    // Materials, all made from noise: sand, grass, rock in layers, snow.
+    vec3 soil = mix(vec3(0.42, 0.33, 0.20), vec3(0.17, 0.23, 0.08), smoothstep(0.012, 0.045, land + mottle * 0.012));
+    soil = mix(soil, vec3(0.30, 0.28, 0.11), smoothstep(0.45, 0.8, mottle) * 0.6);
+    float strata = 0.5 + 0.5 * sin(height * 46.0 + mottle * 5.0);
+    vec3 rock = mix(vec3(0.20, 0.165, 0.14), vec3(0.38, 0.31, 0.25), strata * 0.6 + grit * 0.4);
+    soil = mix(soil, rock, clamp(smoothstep(0.10, 0.30, steep) + smoothstep(0.34, 0.52, height), 0.0, 1.0));
+    soil = mix(soil, vec3(0.86, 0.87, 0.90), smoothstep(0.62, 0.78, height + grit * 0.12) * smoothstep(0.5, 0.2, steep));
+    soil *= 0.78 + 0.44 * grit;
+    vec3 leaves = mix(vec3(0.045, 0.115, 0.035), vec3(0.20, 0.17, 0.035), here.w * here.w);
+    soil = mix(soil, leaves * (0.55 + 0.75 * here.z), smoothstep(0.02, 0.20, here.z));
+    vec3 sea = mix(vec3(0.010, 0.055, 0.13), vec3(0.03, 0.20, 0.27), smoothstep(-0.10, 0.0, land));
+    vec3 ground = mix(sea, soil, shore);
+
+    // Golden hour: the lower the sun stands, the redder its light.
+    float rise = dot(normal, sun);
+    vec3 warm = mix(vec3(1.70, 0.62, 0.20), vec3(1.55, 1.12, 0.72), smoothstep(0.05, 0.75, rise));
+    float day = smoothstep(-0.10, 0.12, rise);
+    float direct = max(dot(face, sun), 0.0) * shade * day;
     vec3 drift = spin(hit, turn * 1.35);
-    float cloud = smoothstep(0.50, 0.72, layers(drift * vec3(7.0, 13.0, 7.0) + 60.0));
-    ground = mix(ground, vec3(0.82, 0.88, 0.95), cloud * 0.85);
-    ground *= vec3(0.03, 0.04, 0.06) + vec3(1.05, 0.98, 0.90) * light;
-    // City light on the night side.
-    float town = smoothstep(0.66, 0.90, noise(q * 58.0)) * shore * (1.0 - cloud);
-    ground += vec3(1.0, 0.62, 0.26) * town * 0.55 * smoothstep(0.35, 0.02, light);
-    ground += vec3(0.05, 0.17, 0.38) * (0.12 + 0.6 * light) *
-        smoothstep(0.3, 1.0, y / HALF_WIDTH);
-    float wall = smoothstep(HALF_WIDTH - 0.011, HALF_WIDTH - 0.007, y);
-    ground = mix(ground, vec3(0.50, 0.66, 0.86) * (0.10 + 1.0 * light), wall);
-    color = mix(color, ground, smoothstep(HALF_WIDTH + edge, HALF_WIDTH - edge, y));
+    float cloud = smoothstep(0.56, 0.76, layers(drift * vec3(7.0, 13.0, 7.0) + 60.0));
+    float veil = fine ? smoothstep(0.52, 0.78, layers(spin(hit + sun * 0.035, turn * 1.35) * vec3(7.0, 13.0, 7.0) + 60.0)) : cloud;
+    vec3 fill = mix(vec3(0.030, 0.040, 0.075), vec3(0.22, 0.27, 0.44), smoothstep(-0.30, 0.45, rise));
+    fill *= 0.70 + 0.30 * dot(face, normal);
+    ground *= fill + warm * direct * 1.75 * (1.0 - 0.65 * veil);
+    // Sunlight glancing off the sea.
+    vec3 chop = normalize(normal + (vec3(grit, mottle, noise(q * 90.0 + time * 0.2)) - 0.5) * 0.22);
+    float glint = pow(max(dot(reflect(ray, chop), sun), 0.0), 14.0);
+    ground += warm * glint * 0.60 * (1.0 - shore) * day * shade;
+    // Light through the leaves at the crowns' sunny edges.
+    ground += warm * vec3(0.10, 0.09, 0.02) * here.z * shade * day * shore;
+    ground = mix(ground, vec3(0.80, 0.82, 0.88) * fill + warm * 0.50 * day * (0.35 + 0.65 * max(rise, 0.0)), cloud * 0.80);
+    float town = smoothstep(0.38, 0.60, noise(q * 40.0) * noise(q * 170.0)) * shore * (1.0 - cloud);
+    ground += vec3(1.0, 0.58, 0.22) * town * 0.60 * smoothstep(0.06, -0.12, rise);
+    // Warm haze pooling along the walls.
+    ground += mix(vec3(0.05, 0.12, 0.28), vec3(0.42, 0.20, 0.09), day * smoothstep(0.8, 0.1, rise)) *
+        (0.08 + 0.35 * light) * smoothstep(0.35, 1.0, y / HALF_WIDTH);
+    vec3 trim = vec3(0.42, 0.46, 0.54) * (fill + warm * max(rise + 0.15, 0.0) * 0.8);
+    ground = mix(ground, trim, wall);
+    color = mix(color, ground, max(solid, smoothstep(HALF_WIDTH + edge, HALF_WIDTH - edge, y)));
   }
 
   // Near wall: the machined outer hull.
@@ -150,11 +277,11 @@ vec3 ring(vec3 color, vec3 eye, vec3 ray, float pixel, float time) {
     vec3 metal = vec3(0.13, 0.165, 0.22) * (0.66 + 0.5 * plate);
     metal *= mix(0.55, 1.0, seam) * mix(1.5, 1.0, rib);
     metal *= mix(0.35, 1.0, smoothstep(0.012, 0.018, track));
-    metal *= lit;
+    metal *= lit * mix(vec3(0.75, 0.85, 1.10), vec3(1.55, 1.05, 0.68), smoothstep(0.1, 0.8, dot(normal, sun)));
     float sheen = pow(max(dot(reflect(ray, normal), sun), 0.0), 10.0);
-    metal += vec3(0.62, 0.72, 0.88) * sheen * 0.16 * (0.4 + plate) * seam;
+    metal += vec3(1.0, 0.66, 0.36) * sheen * 0.30 * (0.4 + plate) * seam;
     float rim = smoothstep(HALF_WIDTH - 0.013, HALF_WIDTH - 0.008, y);
-    metal = mix(metal, vec3(0.42, 0.54, 0.70) * lit, rim);
+    metal = mix(metal, vec3(0.62, 0.54, 0.48) * lit, rim);
     color = mix(color, metal, smoothstep(HALF_WIDTH + edge, HALF_WIDTH - edge, y));
   }
   // Emissive lamps in the grooves. The glow spills over the plates and past
@@ -186,8 +313,8 @@ vec3 shafts(vec2 p, vec2 source, float grain, float time) {
   float dust = noise(vec3(aim * 5.0, time * 0.05)) * 0.6 +
       noise(vec3(aim * 13.0, 9.0 - time * 0.07)) * 0.4;
   float beam = open * open * (0.25 + 1.5 * dust * dust);
-  return vec3(1.0, 0.80, 0.56) * beam * exp(-reach * 2.0) * 0.40 +
-      vec3(0.30, 0.48, 0.90) * beam * exp(-reach * 0.75) * 0.20;
+  return vec3(1.0, 0.66, 0.34) * beam * exp(-reach * 2.0) * 0.40 +
+      vec3(0.62, 0.42, 0.42) * beam * exp(-reach * 0.8) * 0.14;
 }
 
 // Film-style grade: soft highlights, cool shadows, warm lights, darker corners.
@@ -197,9 +324,9 @@ vec3 grade(vec3 color, vec2 p, float grain) {
   float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
   color = mix(vec3(luma), color, 0.94);
   color += vec3(-0.010, 0.004, 0.018) * (1.0 - smoothstep(0.0, 0.35, luma));
-  color *= mix(vec3(1.0), vec3(1.05, 1.0, 0.93), smoothstep(0.25, 0.85, luma));
+  color *= mix(vec3(1.0), vec3(1.07, 1.0, 0.88), smoothstep(0.25, 0.85, luma));
   // Held back so text on top stays readable, with grain to hide banding.
-  return clamp(color * 0.66 + (grain - 0.5) * 0.010, 0.0, 1.0);
+  return clamp(color * 0.76 + (grain - 0.5) * 0.010, 0.0, 1.0);
 }
 
 vec3 halo(vec2 at, vec2 center, float scale, float time) {
@@ -213,7 +340,8 @@ vec3 halo(vec2 at, vec2 center, float scale, float time) {
   vec3 color = vec3(0.020, 0.028, 0.046);
   if (fall > 0.0) {
     color += vec3(0.010, 0.024, 0.056) * exp(-dot(p, p) * 0.9);
-    color += vec3(0.018, 0.045, 0.090) * exp(-fall * 14.0);
+    float west = exp(-(p.x - source.x) * (p.x - source.x) * 0.9);
+    color += mix(vec3(0.018, 0.045, 0.090), vec3(0.46, 0.205, 0.070), west) * exp(-fall * 16.0);
     color += stars(at + vec2(time * 0.6, 0.0), 34.0, time) * smoothstep(0.0, 0.05, fall);
   } else {
     // Planar reflection: bounce the view off the mirror and draw the ring
@@ -228,19 +356,19 @@ vec3 halo(vec2 at, vec2 center, float scale, float time) {
     vec3 bounce = reflect(ray, face);
     float shine = 0.40 + 0.60 * pow(1.0 - max(-fall, 0.0), 5.0);
     vec3 sky = vec3(0.020, 0.028, 0.046) +
-        vec3(0.018, 0.045, 0.090) * exp(-abs(bounce.y) * 9.0);
-    vec3 seen = ring(sky, toRing(spot, time), toRing(bounce, time), pixel * 2.0, time);
+        mix(vec3(0.018, 0.045, 0.090), vec3(0.40, 0.18, 0.07), exp(-p.x * p.x * 0.8)) * exp(-abs(bounce.y) * 9.0);
+    vec3 seen = ring(sky, toRing(spot, time), toRing(bounce, time), pixel * 2.0, time, false);
     float haze = exp(-t * 0.10);
-    color = mix(vec3(0.026, 0.050, 0.092),
+    color = mix(mix(vec3(0.026, 0.050, 0.092), vec3(0.19, 0.095, 0.050), exp(-p.x * p.x * 0.8)),
         vec3(0.008, 0.013, 0.024) + seen * shine * vec3(0.95, 1.05, 1.2), haze);
   }
-  color = ring(color, toRing(vec3(0.0, 0.0, 3.0), time), toRing(ray, time), pixel, time);
+  color = ring(color, toRing(vec3(0.0, 0.0, 3.0), time), toRing(ray, time), pixel, time, true);
 
   // The sun, rising over the far edge, with its own bloom.
   float reach = length(p - source);
   float clear = 1.0 - blocked(p, time);
-  color += vec3(1.0, 0.92, 0.80) * smoothstep(0.022, 0.012, reach) * 2.0 * clear;
-  color += vec3(1.0, 0.74, 0.46) * (exp(-reach * 26.0) * 0.55 + exp(-reach * 7.0) * 0.10);
+  color += vec3(1.0, 0.86, 0.62) * smoothstep(0.022, 0.012, reach) * 2.0 * clear;
+  color += vec3(1.0, 0.62, 0.28) * (exp(-reach * 26.0) * 0.55 + exp(-reach * 7.0) * 0.10);
   color += shafts(p, source, grain, time);
   return grade(color, p, grain);
 }
