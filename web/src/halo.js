@@ -427,7 +427,9 @@ function prepare(canvas) {
   return (seconds, phone, sharpness) => {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
-    const ratio = Math.min(devicePixelRatio || 1, 1.5) * sharpness;
+    // Capped, so a large or very sharp screen costs no more.
+    const limit = Math.sqrt(700000 / Math.max(width * height, 1));
+    const ratio = Math.min(devicePixelRatio || 1, 1.5, limit) * sharpness;
     const w = Math.round(width * ratio);
     const h = Math.round(height * ratio);
     if (canvas.width !== w || canvas.height !== h) {
@@ -459,11 +461,11 @@ export function startHalo(backdrop) {
   function tick(now) {
     frame = 0;
     if (!draw) return;
-    // Thirty frames a second is smooth for something this slow.
-    if (now - last > 31) {
+    // Twenty frames a second is smooth for something this slow.
+    if (now - last > 47) {
       // Struggling graphics get a softer picture rather than a sluggish app.
       const late = now - last;
-      slow = late > 90 && late < 2000 ? slow + 1 : 0;
+      slow = late > 120 && late < 2000 ? slow + 1 : 0;
       if (slow > 12 && sharpness > 0.4) {
         sharpness *= 0.7;
         slow = 0;

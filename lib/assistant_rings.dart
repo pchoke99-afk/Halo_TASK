@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'app_theme.dart';
 
@@ -138,6 +139,7 @@ class HaloBackdrop extends StatefulWidget {
   const HaloBackdrop({super.key});
 
   static ui.FragmentProgram? _program;
+  static const _pixelLimit = 700000;
 
   /// Call once before the first frame. Without it, or on a computer that can't
   /// run the shader, the still artwork is shown instead.
@@ -155,7 +157,11 @@ class HaloBackdrop extends StatefulWidget {
 
 class _HaloBackdropState extends State<HaloBackdrop> {
   final ui.FragmentShader? _shader = HaloBackdrop._program?.fragmentShader();
-  final _seconds = ValueNotifier<double>(0);
+  // The finished picture. Drawing the ring is heavy, so it happens here at a
+  // slow, steady rate; scrolling and typing only reuse the last picture.
+  final _picture = ValueNotifier<ui.Image?>(null);
+  Size _size = Size.zero;
+  bool _waiting = false;
   final _clock = Stopwatch();
   late final AppLifecycleListener _lifecycle;
   Timer? _timer;
@@ -181,11 +187,7 @@ class _HaloBackdropState extends State<HaloBackdrop> {
     if (move == (_timer != null)) return;
     if (move) {
       _clock.start();
-      // Thirty frames a second is smooth for something this slow.
-      _timer = Timer.periodic(
-        const Duration(milliseconds: 33),
-        (_) => _seconds.value = _clock.elapsedMicroseconds / 1e6,
-      );
+      _timer = Timer.periodic(const Duration(milliseconds: 50), (_) => _tick());
     } else {
       _clock.stop();
       _timer?.cancel();
@@ -193,11 +195,60 @@ class _HaloBackdropState extends State<HaloBackdrop> {
     }
   }
 
+  // Draws as part of a frame. Frames wait for the graphics to catch up, so a
+  // slow computer skips pictures instead of falling further behind.
+  void _tick() {
+    if (_waiting) return;
+    _waiting = true;
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _waiting = false;
+      if (mounted) _draw();
+    });
+  }
+
+  void _draw() {
+    final shader = _shader;
+    if (shader == null || _size.isEmpty) return;
+    // Sharpness is capped, so a large or Retina window costs no more.
+    final area = _size.width * _size.height;
+    final scale = math.min(1.0, math.sqrt(HaloBackdrop._pixelLimit / area));
+    final width = math.max(1, (_size.width * scale).round());
+    final height = math.max(1, (_size.height * scale).round());
+    // Keep in step with placement() in web/src/halo.js.
+    shader
+      ..setFloat(0, width * .7)
+      ..setFloat(1, height * .42)
+      ..setFloat(2, math.max(width * .4, height * .5))
+      ..setFloat(3, _clock.elapsedMicroseconds / 1e6);
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawRect(
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      Paint()..shader = shader,
+    );
+    final recording = recorder.endRecording();
+    final old = _picture.value;
+    _picture.value = recording.toImageSync(width, height);
+    recording.dispose();
+    old?.dispose();
+  }
+
+  void _resize(Size size) {
+    if (size == _size) return;
+    _size = size;
+    // While it moves, the next tick catches up; until then it stretches.
+    if (_timer == null || _picture.value == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _draw();
+      });
+    }
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
     _lifecycle.dispose();
-    _seconds.dispose();
+    _picture.value?.dispose();
+    _picture.dispose();
     _shader?.dispose();
     super.dispose();
   }
@@ -206,35 +257,42 @@ class _HaloBackdropState extends State<HaloBackdrop> {
   Widget build(BuildContext context) => ExcludeSemantics(
     child: RepaintBoundary(
       child: SizedBox.expand(
-        child: CustomPaint(
-          painter: _shader == null
-              ? const _BackdropPainter()
-              : _RingWorldPainter(_shader, _seconds),
-        ),
+        child: _shader == null
+            ? const CustomPaint(painter: _BackdropPainter())
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  _resize(constraints.biggest);
+                  return CustomPaint(painter: _RingWorldPainter(_picture));
+                },
+              ),
       ),
     ),
   );
 }
 
 class _RingWorldPainter extends CustomPainter {
-  _RingWorldPainter(this.shader, this.seconds) : super(repaint: seconds);
-  final ui.FragmentShader shader;
-  final ValueNotifier<double> seconds;
+  _RingWorldPainter(this.picture) : super(repaint: picture);
+  final ValueNotifier<ui.Image?> picture;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Keep in step with placement() in web/src/halo.js.
-    shader
-      ..setFloat(0, size.width * .7)
-      ..setFloat(1, size.height * .42)
-      ..setFloat(2, math.max(size.width * .4, size.height * .5))
-      ..setFloat(3, seconds.value);
-    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+    final area = Offset.zero & size;
+    final image = picture.value;
+    if (image == null) {
+      canvas.drawRect(area, Paint()..color = HaloColors.background);
+      return;
+    }
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      area,
+      Paint()..filterQuality = FilterQuality.low,
+    );
   }
 
   @override
   bool shouldRepaint(_RingWorldPainter oldDelegate) =>
-      oldDelegate.shader != shader;
+      oldDelegate.picture != picture;
 }
 
 /// Still artwork for when the moving one can't run.
