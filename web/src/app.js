@@ -5,11 +5,14 @@ import { formatReminder, reminderPresets } from "./reminders.js";
 import { Calendar } from "./calendar.js";
 import { graduationCountdown, semesterCountdown } from "./semester.js";
 import { StudyTimer } from "./study.js";
+import { startHalo } from "./halo.js";
 import {
   BrowserSessionStore,
   browserStorage,
   REMEMBER_KEY,
 } from "./browser_session.js";
+
+startHalo(document.querySelector(".backdrop"));
 
 const browserSession = new BrowserSessionStore({
   persistent: browserStorage("localStorage"),

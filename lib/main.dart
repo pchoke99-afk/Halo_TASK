@@ -32,6 +32,7 @@ String newRecordId() {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  await HaloBackdrop.load();
   await Hive.initFlutter();
   await Hive.openBox(tasksCacheBoxName);
   await Hive.openBox(pendingChangesBoxName);

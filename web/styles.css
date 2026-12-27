@@ -470,6 +470,14 @@ input[type="checkbox"] {
   stroke-width: 1;
   stroke-opacity: 0.22;
 }
+.backdrop canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.backdrop.moving svg {
+  display: none;
+}
 .backdrop .glow {
   stroke-width: 44;
   stroke-opacity: 0.13;
@@ -1187,6 +1195,12 @@ legend {
     opacity: 0.75;
     mask-image: linear-gradient(#000 50%, #0000 78%);
     -webkit-mask-image: linear-gradient(#000 50%, #0000 78%);
+  }
+  .backdrop canvas {
+    height: 330px;
+    opacity: 0.8;
+    mask-image: linear-gradient(#000 40%, #0000);
+    -webkit-mask-image: linear-gradient(#000 40%, #0000);
   }
   .page-heading {
     order: -1;

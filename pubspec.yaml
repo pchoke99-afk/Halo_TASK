@@ -67,6 +67,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/OFL.txt
+  shaders:
+    - shaders/halo.frag
   fonts:
     - family: Inter
       fonts:

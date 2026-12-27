@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -130,18 +132,112 @@ class _RingsPainter extends CustomPainter {
       oldDelegate.animation != animation;
 }
 
-/// The Halo artwork, large and dim, behind the whole window.
-class HaloBackdrop extends StatelessWidget {
+/// The ring world behind the whole window. It turns slowly while Halo is the
+/// active app, and holds still otherwise or when reduced motion is on.
+class HaloBackdrop extends StatefulWidget {
   const HaloBackdrop({super.key});
 
+  static ui.FragmentProgram? _program;
+
+  /// Call once before the first frame. Without it, or on a computer that can't
+  /// run the shader, the still artwork is shown instead.
+  static Future<void> load() async {
+    try {
+      _program = await ui.FragmentProgram.fromAsset('shaders/halo.frag');
+    } catch (error) {
+      debugPrint('Moving backdrop unavailable: $error');
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => const ExcludeSemantics(
+  State<HaloBackdrop> createState() => _HaloBackdropState();
+}
+
+class _HaloBackdropState extends State<HaloBackdrop> {
+  final ui.FragmentShader? _shader = HaloBackdrop._program?.fragmentShader();
+  final _seconds = ValueNotifier<double>(0);
+  final _clock = Stopwatch();
+  late final AppLifecycleListener _lifecycle;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateMotion());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updateMotion();
+  }
+
+  void _updateMotion() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    final move =
+        _shader != null &&
+        (state == null || state == AppLifecycleState.resumed) &&
+        !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+    if (move == (_timer != null)) return;
+    if (move) {
+      _clock.start();
+      // Thirty frames a second is smooth for something this slow.
+      _timer = Timer.periodic(
+        const Duration(milliseconds: 33),
+        (_) => _seconds.value = _clock.elapsedMicroseconds / 1e6,
+      );
+    } else {
+      _clock.stop();
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _lifecycle.dispose();
+    _seconds.dispose();
+    _shader?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
     child: RepaintBoundary(
-      child: SizedBox.expand(child: CustomPaint(painter: _BackdropPainter())),
+      child: SizedBox.expand(
+        child: CustomPaint(
+          painter: _shader == null
+              ? const _BackdropPainter()
+              : _RingWorldPainter(_shader, _seconds),
+        ),
+      ),
     ),
   );
 }
 
+class _RingWorldPainter extends CustomPainter {
+  _RingWorldPainter(this.shader, this.seconds) : super(repaint: seconds);
+  final ui.FragmentShader shader;
+  final ValueNotifier<double> seconds;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Keep in step with placement() in web/src/halo.js.
+    shader
+      ..setFloat(0, size.width * .7)
+      ..setFloat(1, size.height * .4)
+      ..setFloat(2, math.max(size.width * .4, size.height * .5))
+      ..setFloat(3, seconds.value);
+    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+  }
+
+  @override
+  bool shouldRepaint(_RingWorldPainter oldDelegate) =>
+      oldDelegate.shader != shader;
+}
+
+/// Still artwork for when the moving one can't run.
 class _BackdropPainter extends CustomPainter {
   const _BackdropPainter();
 

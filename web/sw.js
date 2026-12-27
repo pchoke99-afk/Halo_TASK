@@ -13,6 +13,7 @@ const SHELL = [
   "/src/reminders.js",
   "/src/semester.js",
   "/src/study.js",
+  "/src/halo.js",
   "/apple-touch-icon.png",
   "/icon.svg",
   "/icon-192.png",
