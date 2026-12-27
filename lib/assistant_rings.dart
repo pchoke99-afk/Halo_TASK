@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
+
 /// Shared vector artwork with optional ambient motion for the corner launcher.
 class AssistantRings extends StatefulWidget {
   const AssistantRings({
@@ -148,26 +150,18 @@ class _BackdropPainter extends CustomPainter {
     final area = Offset.zero & size;
     canvas
       ..clipRect(area)
-      ..drawRect(
-        area,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF0A101C), Color(0xFF070A12)],
-          ).createShader(area),
-      );
+      ..drawRect(area, Paint()..color = HaloColors.background);
     // Sized by the diagonal so the rings run past the edges at any shape.
     final unit = math.sqrt(size.width * size.width + size.height * size.height);
     canvas
-      ..translate(size.width * .62, size.height * .52)
+      ..translate(size.width * .74, 0)
       ..rotate(-.38);
-    final glow = Rect.fromCircle(center: Offset.zero, radius: unit * .55);
+    final glow = Rect.fromCircle(center: Offset.zero, radius: unit * .62);
     canvas.drawRect(
       glow,
       Paint()
         ..shader = const RadialGradient(
-          colors: [Color(0x4D2F6BFF), Color(0x1F2A7BE0), Color(0x00102040)],
+          colors: [Color(0x382F6BFF), Color(0x122F6BFF), Color(0x002F6BFF)],
           stops: [0, .5, 1],
         ).createShader(glow),
     );
@@ -181,14 +175,14 @@ class _BackdropPainter extends CustomPainter {
       final color = _RingsPainter._colors[i];
       final paint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = unit * .03
-        ..color = color.withValues(alpha: .2)
+        ..strokeWidth = unit * .044
+        ..color = color.withValues(alpha: .13)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, unit * .022);
       canvas.drawOval(oval, paint);
       paint
         ..maskFilter = null
-        ..strokeWidth = unit * .002
-        ..color = color.withValues(alpha: .4);
+        ..strokeWidth = 1
+        ..color = color.withValues(alpha: .22);
       canvas.drawOval(oval, paint);
     }
   }

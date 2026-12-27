@@ -3,6 +3,7 @@ const SHELL = [
   "/",
   "/index.html",
   "/styles.css",
+  "/inter.woff2",
   "/src/app.js",
   "/src/tasks.js",
   "/src/calendar.js",

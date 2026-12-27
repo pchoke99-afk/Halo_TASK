@@ -656,14 +656,14 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
         : waiting > 0 && !_syncing
         ? '$changes waiting to sync.'
         : null;
-    final side = wide ? 32.0 : 16.0;
+    final side = wide ? 40.0 : 16.0;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820),
+        constraints: const BoxConstraints(maxWidth: 860),
         child: CustomScrollView(
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(side, 20, side, 0),
+              padding: EdgeInsets.fromLTRB(side, wide ? 32 : 20, side, 0),
               sliver: SliverList.list(
                 children: [
                   if (!wide) ...[
@@ -708,7 +708,9 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                             Text(
                               _view.label,
                               style: const TextStyle(
-                                fontSize: 22,
+                                fontSize: 28,
+                                height: 1.2,
+                                letterSpacing: -.7,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -724,6 +726,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                         child: TextField(
                           controller: _search,
                           focusNode: _searchFocus,
+                          style: const TextStyle(fontSize: 14),
                           onChanged: (_) => setState(() {}),
                           decoration: const InputDecoration(
                             hintText: 'Search',
@@ -800,7 +803,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
               ),
             for (final group in groups)
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(side, 20, side, 0),
+                padding: EdgeInsets.fromLTRB(side, 28, side, 0),
                 sliver: SliverList.builder(
                   itemCount: group.tasks.length + 1,
                   itemBuilder: (context, index) {
@@ -872,10 +875,10 @@ class _Sidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 232,
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+      width: 248,
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
       decoration: const BoxDecoration(
-        color: Color(0xCC0B0F18),
+        color: Color(0xD90C0E14),
         border: Border(right: BorderSide(color: HaloColors.glassLine)),
       ),
       child: Column(
@@ -888,7 +891,11 @@ class _Sidebar extends StatelessWidget {
               SizedBox(width: 6),
               Text(
                 'Halo',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 16,
+                  letterSpacing: -.2,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
@@ -898,8 +905,10 @@ class _Sidebar extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 2),
               child: TextButton(
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  backgroundColor: item == view ? HaloColors.glassLine : null,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  backgroundColor: item == view
+                      ? const Color(0x12FFFFFF)
+                      : null,
                   foregroundColor: item == view
                       ? HaloColors.text
                       : HaloColors.muted,
@@ -913,7 +922,11 @@ class _Sidebar extends StatelessWidget {
                     if ((counts[item] ?? 0) > 0)
                       Text(
                         '${counts[item]}',
-                        style: const TextStyle(fontWeight: FontWeight.w500),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: HaloColors.muted,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
                       ),
                   ],
                 ),
@@ -985,16 +998,17 @@ class _Goal extends StatelessWidget {
                 Text(
                   '${(value * 100).round()}%',
                   style: TextStyle(
-                    fontSize: size * .17,
+                    fontSize: size * .2,
                     height: 1.15,
-                    fontWeight: FontWeight.w700,
+                    letterSpacing: size * -.007,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(
                   '$completed/$goal',
                   style: TextStyle(
-                    fontSize: math.max(size * .09, 11),
-                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
                     color: HaloColors.muted,
                   ),
                 ),
@@ -1024,16 +1038,16 @@ class _GoalPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final width = size.shortestSide * .17;
+    final width = size.shortestSide * .075;
     final ring = (Offset.zero & size).deflate(width / 2);
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = width
-      ..color = const Color(0x24A9C4F5);
+      ..color = HaloColors.glassLine;
     canvas.drawOval(ring, paint);
     if (value <= 0) return;
     paint
-      ..color = met ? HaloColors.good : HaloColors.accent
+      ..color = met ? HaloColors.good : HaloColors.ring
       ..strokeCap = value < 1 ? StrokeCap.round : StrokeCap.butt;
     canvas.drawArc(ring, -math.pi / 2, math.pi * 2 * value, false, paint);
   }
@@ -1050,13 +1064,13 @@ class _GroupHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = group.name == 'Overdue' ? HaloColors.late : HaloColors.muted;
     return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      padding: const EdgeInsets.only(left: 2, bottom: 10),
       child: Text.rich(
         TextSpan(
           text: group.name,
           style: TextStyle(
             fontSize: 13,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             color: color,
           ),
           children: [
@@ -1110,7 +1124,7 @@ class _TaskRowState extends State<_TaskRow> {
       children: [
         Icon(icon, size: 14, color: color),
         const SizedBox(width: 4),
-        Text(text, style: TextStyle(fontSize: 13, color: color)),
+        Text(text, style: TextStyle(fontSize: 12.5, color: color)),
       ],
     );
   }
@@ -1170,7 +1184,7 @@ class _TaskRowState extends State<_TaskRow> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.only(top: 3, right: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Semantics(
                   label: 'Complete ${task.title}',
                   child: Checkbox(
@@ -1188,7 +1202,7 @@ class _TaskRowState extends State<_TaskRow> {
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1213,6 +1227,9 @@ class _TaskRowState extends State<_TaskRow> {
                         ),
                         style: TextStyle(
                           fontSize: 15,
+                          height: 1.45,
+                          letterSpacing: -.15,
+                          fontWeight: FontWeight.w500,
                           color: done || task.priority == TaskPriority.low
                               ? HaloColors.muted
                               : HaloColors.text,
@@ -1226,12 +1243,13 @@ class _TaskRowState extends State<_TaskRow> {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 13,
+                            height: 1.5,
                             color: HaloColors.muted,
                           ),
                         ),
                       if (details.isNotEmpty)
                         Padding(
-                          padding: const EdgeInsets.only(top: 3),
+                          padding: const EdgeInsets.only(top: 5),
                           child: Wrap(
                             spacing: 12,
                             runSpacing: 2,
@@ -1254,9 +1272,9 @@ class _TaskRowState extends State<_TaskRow> {
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.only(top: 4, left: 4),
+                padding: const EdgeInsets.only(top: 3, left: 4),
                 child: Opacity(
-                  opacity: _active ? 1 : 0.35,
+                  opacity: _active ? 1 : 0,
                   child: IconButton(
                     tooltip: 'Delete',
                     onPressed: widget.onDelete,

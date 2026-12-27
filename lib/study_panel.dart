@@ -24,7 +24,7 @@ class StudyPanel extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: timer.resting ? HaloColors.good : HaloColors.accent,
             ),
           ),
@@ -32,8 +32,9 @@ class StudyPanel extends StatelessWidget {
             timer.label,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 34,
-              height: 1.15,
+              fontSize: 38,
+              height: 1.2,
+              letterSpacing: -1.3,
               fontWeight: FontWeight.w600,
               fontFeatures: [FontFeature.tabularFigures()],
             ),
@@ -43,6 +44,10 @@ class StudyPanel extends StatelessWidget {
             children: [
               Expanded(
                 child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: HaloColors.neutral,
+                    foregroundColor: HaloColors.text,
+                  ),
                   onPressed: timer.running ? timer.pause : onStart,
                   child: Text(
                     timer.running
@@ -134,19 +139,35 @@ class _MinutesState extends State<_Minutes> {
     onFocusChange: (focused) {
       if (!focused) _text.text = '${widget.value}';
     },
-    child: TextField(
-      controller: _text,
-      keyboardType: TextInputType.number,
-      inputFormatters: [
-        FilteringTextInputFormatter.digitsOnly,
-        LengthLimitingTextInputFormatter(3),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        ExcludeSemantics(
+          child: Text(
+            widget.label,
+            style: const TextStyle(fontSize: 12, color: HaloColors.muted),
+          ),
+        ),
+        Semantics(
+          label: '${widget.label} minutes',
+          child: TextField(
+            controller: _text,
+            style: const TextStyle(fontSize: 14),
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(3),
+            ],
+            onChanged: _changed,
+            decoration: const InputDecoration(
+              suffixText: 'min',
+              suffixStyle: TextStyle(fontSize: 13, color: HaloColors.muted),
+              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            ),
+          ),
+        ),
       ],
-      onChanged: _changed,
-      decoration: InputDecoration(
-        labelText: widget.label,
-        suffixText: 'min',
-        floatingLabelBehavior: FloatingLabelBehavior.always,
-      ),
     ),
   );
 }
@@ -166,7 +187,7 @@ class SemesterCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          spacing: 10,
+          spacing: 14,
           children: [
             const RutgersMark(size: 52),
             Expanded(
@@ -176,15 +197,13 @@ class SemesterCard extends StatelessWidget {
                   Text(
                     semester.title,
                     style: const TextStyle(
-                      fontSize: 28,
-                      height: 1.1,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 26,
+                      height: 1.15,
+                      letterSpacing: -.8,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  Text(
-                    semester.detail,
-                    style: const TextStyle(fontWeight: FontWeight.w500),
-                  ),
+                  Text(semester.detail, style: muted),
                 ],
               ),
             ),

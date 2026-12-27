@@ -9,6 +9,8 @@ await rm(dest, { recursive: true, force: true });
 await mkdir(dest, { recursive: true });
 for (const name of [
   "styles.css",
+  "inter.woff2",
+  "INTER-LICENSE",
   "apple-touch-icon.png",
   "icon.svg",
   "icon-192.png",
