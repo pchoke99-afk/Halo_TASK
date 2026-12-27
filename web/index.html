@@ -340,13 +340,17 @@
         <h2 id="task-dialog-title">New task</h2>
         <input id="task-id" type="hidden" />
         <div class="task-content">
-          <input
-            id="task-title"
+          <!-- A textarea with no "name" or "title" about it: iPhone otherwise
+               offers to fill in a contact, whatever autocomplete says. -->
+          <textarea
+            id="task-text"
+            rows="1"
             maxlength="200"
-            placeholder="Task name"
-            aria-label="Task name"
+            placeholder="What do you need to do?"
+            aria-label="Task"
             autocomplete="off"
-          />
+            enterkeyhint="done"
+          ></textarea>
           <textarea
             id="task-description"
             rows="3"

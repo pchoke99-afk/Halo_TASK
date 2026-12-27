@@ -1051,7 +1051,7 @@ function editTask(task, files = []) {
   const { ready } = state.files;
   $("#task-dialog-title").textContent = task ? "Edit task" : "New task";
   $("#task-id").value = task?.id ?? "";
-  $("#task-title").value = task?.title ?? "";
+  $("#task-text").value = task?.title ?? "";
   $("#task-description").value = task?.description ?? "";
   $(`#task-form [name=priority][value=${task?.priority || "normal"}]`).checked =
     true;
@@ -1075,19 +1075,19 @@ function editTask(task, files = []) {
       $("#task-form-error").textContent =
         "Your server needs the attachments update before files can be saved.";
   }
-  if (!task) $("#task-title").focus();
+  if (!task) $("#task-text").focus();
 }
 async function saveTask() {
   const { store, files, editor } = state;
   const id = $("#task-id").value || newRecordId();
   const isNew = !$("#task-id").value;
   const title =
-    $("#task-title").value.trim() ||
+    $("#task-text").value.trim() ||
     editorFiles()[0]?.name.replace(/\.\w+$/, "") ||
     "";
   if (!title) {
     $("#task-form-error").textContent = "Give the task a name.";
-    $("#task-title").focus();
+    $("#task-text").focus();
     return;
   }
   const { repeat } = editor;
@@ -1604,6 +1604,27 @@ $("#task-dialog").addEventListener("close", () => {
   // This event arrives late, when the next task may already be open.
   if (!$("#task-dialog").open) resetEditor();
 });
+// The task itself is one line: Enter saves, and pasted line breaks become spaces.
+$("#task-text").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.isComposing) return;
+  event.preventDefault();
+  if (!event.metaKey && !event.ctrlKey) $("#task-form").requestSubmit();
+});
+$("#task-text").addEventListener("input", ({ target }) => {
+  if (/[\r\n]/.test(target.value))
+    target.value = target.value.replace(/\s*[\r\n]+\s*/g, " ");
+});
+// iPhone lays its keyboard over the page, so open windows move into what is left.
+function followKeyboard() {
+  const { height, offsetTop, scale } = visualViewport;
+  const root = document.documentElement;
+  root.classList.toggle("typing", scale === 1 && innerHeight - height > 120);
+  root.style.setProperty("--seen-top", `${offsetTop}px`);
+  root.style.setProperty("--seen-height", `${height}px`);
+}
+if (window.visualViewport)
+  for (const name of ["resize", "scroll"])
+    visualViewport.addEventListener(name, followKeyboard);
 $("#delete-task").addEventListener("click", () => {
   const task = state.store.tasks.find(
     (item) => item.id === $("#task-id").value,

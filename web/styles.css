@@ -775,6 +775,12 @@ dialog {
   box-shadow: 0 24px 64px #000a;
   overscroll-behavior: contain;
 }
+.typing dialog:is(.modal, .chat) {
+  --top: max(8px, env(safe-area-inset-top));
+  inset: calc(var(--seen-top) + var(--top)) 0 auto;
+  margin: 0 auto;
+  max-height: calc(var(--seen-height) - var(--top) - 8px);
+}
 dialog::backdrop {
   background: #000000a6;
 }
@@ -991,9 +997,14 @@ dialog::backdrop {
 .task-content:has(> :is(input, textarea):focus) {
   border-color: var(--accent);
 }
-#task-title:not([type="checkbox"], [type="radio"]) {
+#task-text:not([type="checkbox"], [type="radio"]) {
   font-size: 17px !important;
   font-weight: 600;
+}
+#task-text {
+  field-sizing: content;
+  max-height: 96px;
+  resize: none;
 }
 .add-row {
   display: flex;
