@@ -1197,8 +1197,8 @@ legend {
     -webkit-mask-image: linear-gradient(#000 50%, #0000 78%);
   }
   .backdrop canvas {
-    height: 330px;
-    opacity: 0.8;
+    height: 400px;
+    opacity: 0.7;
     mask-image: linear-gradient(#000 40%, #0000);
     -webkit-mask-image: linear-gradient(#000 40%, #0000);
   }

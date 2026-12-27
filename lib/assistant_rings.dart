@@ -226,7 +226,7 @@ class _RingWorldPainter extends CustomPainter {
     // Keep in step with placement() in web/src/halo.js.
     shader
       ..setFloat(0, size.width * .7)
-      ..setFloat(1, size.height * .4)
+      ..setFloat(1, size.height * .42)
       ..setFloat(2, math.max(size.width * .4, size.height * .5))
       ..setFloat(3, seconds.value);
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
