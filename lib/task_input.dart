@@ -706,6 +706,8 @@ class _TaskEditorState extends State<TaskEditor> {
             for (final (index, name) in repeatDays.indexed)
               FilterChip(
                 label: Text(name),
+                labelPadding: EdgeInsets.zero,
+                padding: const EdgeInsets.symmetric(horizontal: 11),
                 showCheckmark: false,
                 selected: rule.days.contains(index + 1),
                 onSelected: (on) => change('w', {

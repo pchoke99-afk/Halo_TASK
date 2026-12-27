@@ -133,29 +133,34 @@ void main() {
     expect(files.ready, isTrue);
   });
 
-  testWidgets('New task sits at the bottom left in wide and narrow windows', (
-    tester,
-  ) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    status = 503;
-    for (final size in [const Size(1100, 700), const Size(420, 760)]) {
-      await tester.binding.setSurfaceSize(size);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: appTheme,
-          home: TaskScreen(key: ValueKey(size)),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 300));
-      final button = tester.getRect(find.byKey(const ValueKey('new-task')));
-      expect(button.left, lessThan(20));
-      expect(button.center.dx, lessThan(size.width / 2));
-      expect(size.height - button.bottom, lessThan(24));
-      expect(tester.takeException(), isNull);
-    }
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 1));
-  });
+  testWidgets(
+    'Ask Halo is bottom left and New task bottom right at every width',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      status = 503;
+      for (final size in [const Size(1100, 700), const Size(420, 760)]) {
+        await tester.binding.setSurfaceSize(size);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: appTheme,
+            home: TaskScreen(key: ValueKey(size)),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        final button = tester.getRect(find.byKey(const ValueKey('new-task')));
+        expect(size.width - button.right, lessThan(24));
+        expect(button.center.dx, greaterThan(size.width / 2));
+        expect(size.height - button.bottom, lessThan(24));
+        final halo = tester.getRect(find.byKey(const ValueKey('ask-halo')));
+        expect(halo.left, lessThan(20));
+        expect(halo.center.dx, lessThan(size.width / 2));
+        expect(size.height - halo.bottom, lessThan(24));
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
 
   Future<void> pumpEditor(
     WidgetTester tester,

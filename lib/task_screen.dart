@@ -586,7 +586,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                                     DateTime.now(),
                                   ),
                                   onView: _changeView,
-                                  onNewTask: _edit,
+                                  onAssistant: _openAssistant,
                                   study: _study,
                                   onStudy: _startStudy,
                                   graduation: _graduation,
@@ -600,14 +600,14 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                         ? FloatingActionButtonLocation.endFloat
                         : FloatingActionButtonLocation.centerFloat,
                     floatingActionButton: wide
-                        ? _assistantButton()
+                        ? _NewTaskButton(onPressed: _edit)
                         : Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: Row(
                               children: [
-                                _NewTaskButton(onPressed: _edit),
-                                const Spacer(),
                                 _assistantButton(),
+                                const Spacer(),
+                                _NewTaskButton(onPressed: _edit),
                               ],
                             ),
                           ),
@@ -649,6 +649,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
   Widget _assistantButton() => Tooltip(
     message: 'Ask Halo',
     child: Material(
+      key: const ValueKey('ask-halo'),
       color: HaloColors.raised,
       shape: const CircleBorder(side: BorderSide(color: HaloColors.lineStrong)),
       child: InkWell(
@@ -876,7 +877,10 @@ class _NewTaskButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FilledButton.icon(
     key: const ValueKey('new-task'),
-    style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
+    style: FilledButton.styleFrom(
+      minimumSize: const Size(0, 42),
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+    ),
     onPressed: onPressed,
     icon: const Icon(Icons.add, size: 18),
     label: const Text('New task'),
@@ -889,7 +893,7 @@ class _Sidebar extends StatelessWidget {
     required this.counts,
     required this.completed,
     required this.onView,
-    required this.onNewTask,
+    required this.onAssistant,
     required this.study,
     required this.onStudy,
     required this.graduation,
@@ -899,7 +903,7 @@ class _Sidebar extends StatelessWidget {
   final Map<TaskView, int> counts;
   final int completed;
   final ValueChanged<TaskView> onView;
-  final VoidCallback onNewTask;
+  final VoidCallback onAssistant;
   final StudyTimer study;
   final VoidCallback onStudy;
   final DateTime? graduation;
@@ -991,9 +995,17 @@ class _Sidebar extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: SemesterCard(now: DateTime.now(), graduation: graduation),
           ),
-          const SizedBox(height: 6),
-          const SizedBox(height: 12),
-          _NewTaskButton(onPressed: onNewTask),
+          const SizedBox(height: 18),
+          OutlinedButton.icon(
+            key: const ValueKey('ask-halo'),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: HaloColors.raised,
+              minimumSize: const Size(0, 44),
+            ),
+            onPressed: onAssistant,
+            icon: const AssistantRings(size: 28),
+            label: const Text('Ask Halo'),
+          ),
         ],
       ),
     );

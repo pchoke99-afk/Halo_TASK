@@ -246,7 +246,7 @@ input[type="checkbox"] {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  /* Keeps clear of the New task button. */
+  /* Keeps clear of the Ask Halo button. */
   padding: 20px 16px calc(var(--bottom) + 60px);
   background: #0c0e14d9;
   border-right: 1px solid var(--glass-line);
@@ -486,22 +486,24 @@ input[type="checkbox"] {
 #add-task {
   position: fixed;
   z-index: 2;
-  left: 16px;
+  right: 20px;
   bottom: var(--bottom);
-  width: calc(var(--sidebar) - 33px);
-  min-height: 40px;
+  min-height: 42px;
+  padding: 0 18px;
 }
 .assistant-launcher {
   position: fixed;
   z-index: 2;
-  right: 20px;
+  left: 16px;
   bottom: var(--bottom);
-  width: 48px;
-  height: 48px;
+  width: calc(var(--sidebar) - 33px);
+  height: 44px;
   padding: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px;
   background: var(--raised);
   border: 1px solid var(--line-strong);
 }
@@ -1339,7 +1341,7 @@ legend {
   pointer-events: none;
 }
 
-/* Phone: a plain list. New task stays bottom left, Halo bottom right. */
+/* Phone: a plain list. Halo stays bottom left, New task bottom right. */
 @media (max-width: 760px) {
   :root {
     --gutter: 20px;
@@ -1568,15 +1570,20 @@ legend {
     pointer-events: none;
   }
   #add-task {
-    left: var(--gutter);
-    width: auto;
+    right: var(--gutter);
     min-height: 48px;
     padding: 0 20px 0 16px;
     border-radius: 24px;
     font-size: 15px;
   }
   .assistant-launcher {
-    right: var(--gutter);
+    left: var(--gutter);
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+  }
+  .launcher-label {
+    display: none;
   }
   .toast {
     bottom: calc(var(--bottom) + 60px);
