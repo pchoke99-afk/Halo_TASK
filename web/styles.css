@@ -765,8 +765,23 @@ dialog {
 dialog::backdrop {
   background: #000000a6;
 }
-/* The phone's full-screen timer: plain black, so it glows less and uses less
-   battery. */
+/* The phone's full-screen timer. The page's own backdrop shows through, dimmed. */
+.focusing #task-view,
+.focusing #toast {
+  visibility: hidden;
+}
+.focusing .backdrop {
+  background: #000;
+}
+.focusing .backdrop canvas {
+  height: 100%;
+  opacity: 0.56;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+.focus::backdrop {
+  background: none;
+}
 .focus {
   width: 100vw;
   height: 100dvh;
@@ -776,7 +791,7 @@ dialog::backdrop {
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: #000;
+  background: none;
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
@@ -792,14 +807,18 @@ dialog::backdrop {
 }
 .focus h2 {
   font-size: clamp(17px, 5vmin, 24px);
-  font-weight: 500;
-  color: var(--accent);
+  font-weight: 600;
+  color: #cddcff;
+  text-shadow:
+    0 0 14px #000,
+    0 1px 3px #000;
 }
 .focus strong {
   font-size: min(29vw, 56dvh);
   font-weight: 600;
   line-height: 1.12;
   letter-spacing: -0.045em;
+  text-shadow: 0 2px 28px #000c;
   font-variant-numeric: tabular-nums;
 }
 .focus.long strong {
@@ -848,7 +867,7 @@ dialog::backdrop {
   font-size: 16px;
 }
 .focus-actions button:not(.primary) {
-  background: #ffffff1a;
+  background: #22252ce6;
 }
 .focus.idle > [data-focus="close"],
 .focus.idle .focus-actions {

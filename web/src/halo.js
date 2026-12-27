@@ -117,11 +117,11 @@ float relief(vec3 q) {
 float sunlit(vec3 hit, vec3 sun, float turn) {
   float open = 1.0;
   float walk = 0.004;
-  for (int i = 0; i < 9; i++) {
+  for (int i = 0; i < 6; i++) {
     vec3 at = hit + sun * walk;
     float gap = 1.0 - length(at.xz) - relief(spin(at, turn));
     open = min(open, 0.5 + 9.0 * gap / walk);
-    walk *= 1.42;
+    walk *= 1.70;
   }
   open = clamp(open, 0.0, 1.0);
   return open * open * (3.0 - 2.0 * open);
@@ -158,11 +158,11 @@ vec3 ring(vec3 color, vec3 eye, vec3 ray, float pixel, float time, bool fine) {
       float top = 1.0 - RELIEF;
       float skim = b * b - a * (dot(eye.xz, eye.xz) - top * top);
       float from = (-b + sqrt(max(skim, 0.0))) / a;
-      float stride = (t - from) / 12.0;
+      float stride = (t - from) / 8.0;
       float low = from;
       float high = t;
       float found = 0.0;
-      for (int i = 0; i < 12; i++) {
+      for (int i = 0; i < 8; i++) {
         float next = from + stride * (float(i) + 1.0);
         vec3 at = eye + ray * next;
         float under = step(1.0 - length(at.xz), relief(spin(at, turn))) *
@@ -176,7 +176,7 @@ vec3 ring(vec3 color, vec3 eye, vec3 ray, float pixel, float time, bool fine) {
           }
         }
       }
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < 3; i++) {
         float middle = (low + high) * 0.5;
         vec3 at = eye + ray * middle;
         if (1.0 - length(at.xz) < relief(spin(at, turn)) && abs(at.y) < HALF_WIDTH) high = middle;
@@ -330,7 +330,7 @@ vec3 halo(vec2 at, vec2 center, float scale, float time) {
   float grain = hash(vec3(floor(at), 1.0));
   vec3 ray = normalize(vec3(p, -LENS));
   // The sun itself stays out of sight, above the picture.
-  vec2 source = vec2(-0.30, 1.25);
+  vec2 source = vec2(-0.30, max(1.25, center.y / scale + 0.40));
   float fall = dot(ray, MIRROR);
   vec3 color = vec3(0.020, 0.028, 0.046);
   if (fall > 0.0) {
@@ -375,8 +375,15 @@ void main() {
 }`;
 
 /** Where the ring sits, in CSS pixels. Keep in step with haloPlacement. */
-export function placement(width, height, phone) {
-  if (phone) return { x: width * 0.8, y: 190, scale: width * 0.62 };
+export function placement(width, height, mode) {
+  // Around the digits of the full-screen timer, upright or sideways.
+  if (mode === "focus")
+    return {
+      x: width * 0.5,
+      y: height * 0.46,
+      scale: Math.max(width * 0.4, height * 0.3),
+    };
+  if (mode === "phone") return { x: width * 0.8, y: 190, scale: width * 0.62 };
   return {
     x: width * 0.7,
     y: height * 0.42,
@@ -424,11 +431,12 @@ function prepare(canvas) {
     ratio: at("uRatio"),
     height: at("uHeight"),
   };
-  return (seconds, phone, sharpness) => {
+  return (seconds, mode, sharpness) => {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     // Capped, so a large or very sharp screen costs no more.
-    const limit = Math.sqrt(700000 / Math.max(width * height, 1));
+    const most = mode === "focus" ? 300000 : 700000;
+    const limit = Math.sqrt(most / Math.max(width * height, 1));
     const ratio = Math.min(devicePixelRatio || 1, 1.5, limit) * sharpness;
     const w = Math.round(width * ratio);
     const h = Math.round(height * ratio);
@@ -437,7 +445,7 @@ function prepare(canvas) {
       canvas.height = h;
       gl.viewport(0, 0, w, h);
     }
-    const spot = placement(width, height, phone);
+    const spot = placement(width, height, mode);
     gl.uniform2f(places.center, spot.x, spot.y);
     gl.uniform1f(places.scale, spot.scale);
     gl.uniform1f(places.time, seconds);
@@ -447,40 +455,64 @@ function prepare(canvas) {
   };
 }
 
-/** Starts the moving artwork, or leaves the still one if it can't run. */
+/**
+ * Starts the moving artwork, or leaves the still one if it can't run. Nothing
+ * is drawn while the page is hidden or, on a computer, not the active window.
+ */
 export function startHalo(backdrop) {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const phone = matchMedia("(max-width: 719px)");
+  const touch = matchMedia("(pointer: coarse)");
   let canvas = null;
   let draw = null;
   let frame = 0;
-  let last = -Infinity;
+  let timer = 0;
+  let last = 0;
+  let seconds = 0;
   let sharpness = 1;
   let slow = 0;
-  let covered = false;
+  let focus = false;
+  let held = false;
+
+  const seen = () =>
+    !document.hidden && (touch.matches || document.hasFocus());
+  const moving = () => draw && seen() && !held && !still.matches;
+  // The ring turns slowly, so a few frames a second look smooth. Behind the
+  // timer it turns at half speed and needs only half as many.
+  const pace = () => (focus ? 100 : 66);
 
   function tick(now) {
     frame = 0;
-    if (!draw || covered) return;
-    // Twenty frames a second is smooth for something this slow.
-    if (now - last > 47) {
-      // Struggling graphics get a softer picture rather than a sluggish app.
-      const late = now - last;
-      slow = late > 120 && late < 2000 ? slow + 1 : 0;
-      if (slow > 12 && sharpness > 0.4) {
-        sharpness *= 0.7;
-        slow = 0;
-      }
-      last = now;
-      draw(still.matches ? 0 : now / 1000, phone.matches, sharpness);
+    if (!draw || document.hidden) return;
+    const late = now - last;
+    last = now;
+    if (moving() && late < 1000)
+      seconds += (late / 1000) * (focus ? 0.5 : 1);
+    // Struggling graphics get a softer picture rather than a sluggish app.
+    slow = late > pace() * 2 && late < 2000 ? slow + 1 : 0;
+    if (slow > 12 && sharpness > 0.4) {
+      sharpness *= 0.7;
+      slow = 0;
     }
-    if (!still.matches) frame = requestAnimationFrame(tick);
+    draw(
+      seconds,
+      focus ? "focus" : phone.matches ? "phone" : "computer",
+      sharpness,
+    );
+    if (moving()) timer = setTimeout(wake, pace() - 10);
   }
+  /** Draws once, and carries on from there if the ring may move. */
   function wake() {
-    last = -Infinity;
-    if (!frame) frame = requestAnimationFrame(tick);
+    clearTimeout(timer);
+    if (draw && !frame) frame = requestAnimationFrame(tick);
+  }
+  function rest() {
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    frame = 0;
   }
   function stop() {
+    rest();
     draw = null;
     canvas?.remove();
     canvas = null;
@@ -500,19 +532,25 @@ export function startHalo(backdrop) {
     backdrop.classList.add("moving");
     wake();
   }
-  addEventListener("resize", () => draw && wake());
-  still.addEventListener("change", () => draw && wake());
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) start();
-  });
+  addEventListener("resize", wake);
+  addEventListener("focus", wake);
+  addEventListener("blur", () => seen() || rest());
+  still.addEventListener("change", wake);
+  document.addEventListener("visibilitychange", () =>
+    document.hidden ? rest() : start(),
+  );
   start();
   return {
-    pause() {
-      covered = true;
+    /** Moves the ring behind the full-screen timer, or back. */
+    focus(on) {
+      focus = on;
+      wake();
     },
-    resume() {
-      covered = false;
-      if (draw) wake();
+    /** Keeps the ring still, for a timer that isn't running. */
+    hold(on) {
+      if (held === on) return;
+      held = on;
+      wake();
     },
   };
 }

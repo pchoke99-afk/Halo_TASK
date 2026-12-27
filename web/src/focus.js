@@ -27,6 +27,11 @@ export function chime(audio) {
   }
 }
 
+/** Leaves the page alone when nothing changed, which saves redrawing it. */
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
 /** The timer over the whole screen, for a phone propped up on a desk. */
 export class FocusScreen {
   constructor(dialog, study, { onStart, onToggle }) {
@@ -94,19 +99,26 @@ export class FocusScreen {
     dialog.classList.toggle("resting", study.resting);
     dialog.classList.toggle("finished", Boolean(this.finished));
     dialog.classList.toggle("long", study.label.length > 5);
-    this.part("phase").textContent =
+    setText(
+      this.part("phase"),
       this.finished ??
-      (study.resting ? "Break" : "Focus") + (study.running ? "" : " paused");
-    this.part("time").textContent = study.label;
-    this.part("left").style.transform =
-      `scaleX(${study.remaining / study.length})`;
-    this.part("toggle").textContent = study.running
-      ? "Pause"
-      : this.finished
-        ? study.resting
-          ? "Start break"
-          : "Start focus"
-        : "Resume";
+        (study.resting ? "Break" : "Focus") + (study.running ? "" : " paused"),
+    );
+    if (this.part("time").textContent !== study.label) {
+      this.part("time").textContent = study.label;
+      this.part("left").style.transform =
+        `scaleX(${study.remaining / study.length})`;
+    }
+    setText(
+      this.part("toggle"),
+      study.running
+        ? "Pause"
+        : this.finished
+          ? study.resting
+            ? "Start break"
+            : "Start focus"
+          : "Resume",
+    );
     // Moves a little each minute, so still digits don't mark the screen.
     const minute = Math.floor(study.remaining / 60000);
     dialog.style.setProperty("--shift-x", `${((minute * 5) % 13) - 6}px`);

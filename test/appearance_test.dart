@@ -81,5 +81,15 @@ void main() {
     await show(active: false, animateWhenIdle: true, reducedMotion: true);
     await tester.pumpAndSettle();
     expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // Another app in front stops everything; coming back starts it again.
+    await show(active: true);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await show(active: false);
   });
 }

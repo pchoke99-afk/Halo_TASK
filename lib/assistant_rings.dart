@@ -7,6 +7,12 @@ import 'package:flutter/scheduler.dart';
 
 import 'app_theme.dart';
 
+/// Nothing moves while another app, window or desktop is in front.
+bool get _appIsActive {
+  final state = WidgetsBinding.instance.lifecycleState;
+  return state == null || state == AppLifecycleState.resumed;
+}
+
 /// Shared vector artwork with optional ambient motion for the corner launcher.
 class AssistantRings extends StatefulWidget {
   const AssistantRings({
@@ -33,10 +39,18 @@ class _AssistantRingsState extends State<AssistantRings>
     duration: const Duration(seconds: 4),
   );
 
+  late final AppLifecycleListener _lifecycle;
   bool _hovered = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateMotion());
+  }
+
   void _updateMotion() {
-    if ((widget.active ||
+    if (_appIsActive &&
+        (widget.active ||
             widget.animateWhenIdle ||
             (widget.animateOnHover && _hovered)) &&
         !MediaQuery.disableAnimationsOf(context)) {
@@ -67,6 +81,7 @@ class _AssistantRingsState extends State<AssistantRings>
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -179,15 +194,14 @@ class _HaloBackdropState extends State<HaloBackdrop> {
   }
 
   void _updateMotion() {
-    final state = WidgetsBinding.instance.lifecycleState;
     final move =
         _shader != null &&
-        (state == null || state == AppLifecycleState.resumed) &&
+        _appIsActive &&
         !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     if (move == (_timer != null)) return;
     if (move) {
       _clock.start();
-      _timer = Timer.periodic(const Duration(milliseconds: 50), (_) => _tick());
+      _timer = Timer.periodic(const Duration(milliseconds: 66), (_) => _tick());
     } else {
       _clock.stop();
       _timer?.cancel();

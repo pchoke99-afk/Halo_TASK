@@ -387,8 +387,11 @@ const study = new StudyTimer(savedStudy(), {
 let sound;
 const focusScreen = new FocusScreen($("#focus"), study, {
   onStart: startStudy,
-  // The full-screen timer covers the ring, so the ring can rest.
-  onToggle: (open) => (open ? halo.pause() : halo.resume()),
+  onToggle: (open) => {
+    document.documentElement.classList.toggle("focusing", open);
+    halo.focus(open);
+    halo.hold(open && !study.running);
+  },
 });
 
 /* A locked phone stops this page, so the server sends the end-of-timer alert. */
@@ -459,6 +462,7 @@ function renderStudy() {
     if (input !== document.activeElement) input.value = study[name];
   }
   focusScreen.render();
+  halo.hold(focusScreen.dialog.open && !study.running);
 }
 function renderSemester() {
   const now = new Date();

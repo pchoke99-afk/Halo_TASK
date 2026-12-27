@@ -123,11 +123,11 @@ float relief(vec3 q) {
 float sunlit(vec3 hit, vec3 sun, float turn) {
   float open = 1.0;
   float walk = 0.004;
-  for (int i = 0; i < 9; i++) {
+  for (int i = 0; i < 6; i++) {
     vec3 at = hit + sun * walk;
     float gap = 1.0 - length(at.xz) - relief(spin(at, turn));
     open = min(open, 0.5 + 9.0 * gap / walk);
-    walk *= 1.42;
+    walk *= 1.70;
   }
   open = clamp(open, 0.0, 1.0);
   return open * open * (3.0 - 2.0 * open);
@@ -164,11 +164,11 @@ vec3 ring(vec3 color, vec3 eye, vec3 ray, float pixel, float time, bool fine) {
       float top = 1.0 - RELIEF;
       float skim = b * b - a * (dot(eye.xz, eye.xz) - top * top);
       float from = (-b + sqrt(max(skim, 0.0))) / a;
-      float stride = (t - from) / 12.0;
+      float stride = (t - from) / 8.0;
       float low = from;
       float high = t;
       float found = 0.0;
-      for (int i = 0; i < 12; i++) {
+      for (int i = 0; i < 8; i++) {
         float next = from + stride * (float(i) + 1.0);
         vec3 at = eye + ray * next;
         float under = step(1.0 - length(at.xz), relief(spin(at, turn))) *
@@ -182,7 +182,7 @@ vec3 ring(vec3 color, vec3 eye, vec3 ray, float pixel, float time, bool fine) {
           }
         }
       }
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < 3; i++) {
         float middle = (low + high) * 0.5;
         vec3 at = eye + ray * middle;
         if (1.0 - length(at.xz) < relief(spin(at, turn)) && abs(at.y) < HALF_WIDTH) high = middle;
@@ -336,7 +336,7 @@ vec3 halo(vec2 at, vec2 center, float scale, float time) {
   float grain = hash(vec3(floor(at), 1.0));
   vec3 ray = normalize(vec3(p, -LENS));
   // The sun itself stays out of sight, above the picture.
-  vec2 source = vec2(-0.30, 1.25);
+  vec2 source = vec2(-0.30, max(1.25, center.y / scale + 0.40));
   float fall = dot(ray, MIRROR);
   vec3 color = vec3(0.020, 0.028, 0.046);
   if (fall > 0.0) {
