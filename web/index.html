@@ -68,6 +68,12 @@
         <circle cx="16" cy="7" r="2.6" />
         <circle cx="8" cy="17" r="2.6" />
       </symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3.2" />
+        <path
+          d="M10.4 3h3.2l.5 2.6 1.7 1 2.5-.9 1.6 2.8-2 1.7v2l2 1.7-1.6 2.8-2.5-.9-1.7 1-.5 2.6h-3.2l-.5-2.6-1.7-1-2.5.9-1.6-2.8 2-1.7v-2l-2-1.7 1.6-2.8 2.5.9 1.7-1z"
+        />
+      </symbol>
       <symbol id="i-close" viewBox="0 0 24 24">
         <path d="m6 6 12 12M18 6 6 18" />
       </symbol>
@@ -221,14 +227,11 @@
               </svg></button
             ><button
               id="study-edit"
-              class="icon-button"
-              aria-label="Change times"
+              aria-label="Change timer lengths"
               aria-expanded="false"
               aria-controls="study-lengths"
             >
-              <svg class="icon" aria-hidden="true">
-                <use href="#i-settings" />
-              </svg></button
+              Edit</button
             ><button id="study-skip" class="icon-button">
               <svg class="icon" aria-hidden="true"><use href="#i-skip" /></svg>
             </button>
@@ -303,7 +306,7 @@
               title="Settings"
             >
               <svg class="icon" aria-hidden="true">
-                <use href="#i-settings" />
+                <use href="#i-gear" />
               </svg>
             </button>
           </div>
@@ -486,7 +489,7 @@
         <div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>
         <div>
           <h2>Halo</h2>
-          <p class="hint">Runs on your own server</p>
+          <p class="hint">Nothing changes until you approve it</p>
         </div>
         <button id="new-chat" class="icon-button" aria-label="New conversation">
           <svg class="icon" aria-hidden="true">
@@ -548,7 +551,7 @@
             <svg class="icon" aria-hidden="true">
               <use href="#i-mic" />
             </svg></button
-          ><span id="input-help" class="hint">You approve every change</span
+          ><span id="input-help" class="hint"></span
           ><button type="submit" class="primary send" aria-label="Send message">
             <svg class="icon" aria-hidden="true"><use href="#i-send" /></svg>
           </button>
@@ -578,50 +581,47 @@
             Send a test
           </button>
         </div>
-        <h3>Graduation</h3>
-        <label
-          ><span class="sr-only">Graduation date</span
-          ><input id="graduation" type="date"
-        /></label>
-        <p class="hint">Adds a countdown under the semester. Optional.</p>
-        <h3>Google Calendar</h3>
-        <p class="muted">
-          Connect a Google <strong>Web application</strong> OAuth client to read
-          busy times. No client secret belongs in this browser.
+        <h3><label for="graduation">Graduation date</label></h3>
+        <p class="hint">Shows the days left, under your semester.</p>
+        <input id="graduation" type="date" />
+        <section id="unsent" hidden>
+          <h3>Changes not synced yet</h3>
+          <p id="pending-summary" class="hint"></p>
+          <div class="button-row">
+            <button id="export-edits" type="button" class="secondary">
+              Save a copy</button
+            ><button id="discard-edits" type="button" class="danger">
+              Discard changes
+            </button>
+          </div>
+        </section>
+        <details class="setup">
+          <summary>Set up Google Calendar</summary>
+          <p class="hint">
+            Lets Halo see when you are busy. It never sees event titles.
+          </p>
+          <ol class="hint">
+            <li>
+              In Google Cloud, create an OAuth client of type
+              <strong>Web application</strong>.
+            </li>
+            <li>
+              Under Authorized JavaScript origins, add
+              <code id="oauth-origin"></code>
+            </li>
+            <li>Paste the client ID here and save.</li>
+          </ol>
+          <label
+            >Client ID<input
+              id="google-client-id"
+              autocomplete="off"
+              placeholder="….apps.googleusercontent.com"
+          /></label>
+        </details>
+        <p class="hint device-note">
+          Your tasks are also kept on this device so they open offline. Only sign
+          in on a device you trust.
         </p>
-        <label
-          >Web OAuth client ID<input
-            id="google-client-id"
-            autocomplete="off"
-            placeholder="….apps.googleusercontent.com"
-        /></label>
-        <p class="hint">
-          Add this exact authorized JavaScript origin in Google Cloud:
-        </p>
-        <code id="oauth-origin"></code>
-        <p class="hint">
-          Google tokens stay in memory until sign-out or reload. Calendar titles
-          are never sent to AI.
-        </p>
-        <p class="hint">
-          On iPhone, use the keyboard’s microphone if browser dictation is
-          unavailable. Images are read locally on this device; only extracted
-          text is sent.
-        </p>
-        <h3>Offline edits</h3>
-        <p id="pending-summary" class="hint"></p>
-        <p class="hint">
-          Task copies are stored in this browser for offline use. Use a trusted
-          device. Sign-out removes the login token; it preserves unsynced edits
-          for your account.
-        </p>
-        <div class="button-row">
-          <button id="export-edits" type="button" class="secondary">
-            Export offline edits</button
-          ><button id="discard-edits" type="button" class="secondary">
-            Discard queued edits
-          </button>
-        </div>
         <div class="dialog-actions">
           <button id="logout" type="button" class="secondary">Sign out</button>
           <button type="submit" class="primary">Save</button>

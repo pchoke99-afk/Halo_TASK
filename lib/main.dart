@@ -690,53 +690,64 @@ class _LoginScreenState extends State<LoginScreen> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 320),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: AssistantRings(size: 52),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Sign in to Halo',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 20),
-                TextField(
-                  controller: _emailController,
-                  autofocus: true,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Email'),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _passwordController,
-                  obscureText: true,
-                  onSubmitted: (_) => _login(),
-                  decoration: const InputDecoration(labelText: 'Password'),
-                ),
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: _isLoading ? null : _login,
-                  child: _isLoading
-                      ? const SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Sign in'),
-                ),
-                const SizedBox(height: 14),
-                if (_message.isNotEmpty)
-                  Text(_message, style: const TextStyle(color: HaloColors.late))
-                else
-                  const Text(
-                    'Halo runs on your home server, so Tailscale must be connected.',
-                    style: TextStyle(color: HaloColors.muted, fontSize: 13),
+            constraints: const BoxConstraints(maxWidth: 376),
+            child: Container(
+              padding: const EdgeInsets.all(28),
+              decoration: BoxDecoration(
+                color: const Color(0xF213151B),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: HaloColors.lineStrong),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: AssistantRings(size: 52),
                   ),
-              ],
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Sign in to Halo',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 20),
+                  TextField(
+                    controller: _emailController,
+                    autofocus: true,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Email'),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _passwordController,
+                    obscureText: true,
+                    onSubmitted: (_) => _login(),
+                    decoration: const InputDecoration(labelText: 'Password'),
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: _isLoading ? null : _login,
+                    child: _isLoading
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Sign in'),
+                  ),
+                  const SizedBox(height: 14),
+                  if (_message.isNotEmpty)
+                    Text(
+                      _message,
+                      style: const TextStyle(color: HaloColors.late),
+                    )
+                  else
+                    const Text(
+                      'Halo runs on your home server, so Tailscale must be connected.',
+                      style: TextStyle(color: HaloColors.muted, fontSize: 13),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

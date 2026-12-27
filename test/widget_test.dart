@@ -74,10 +74,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('not configured'), findsOneWidget);
-    expect(
-      find.textContaining('approve changes before they are saved'),
-      findsOneWidget,
-    );
+    expect(find.text('Nothing changes until you approve it'), findsOneWidget);
   });
   testWidgets(
     'Assistant previews a delete and only applies after dialog confirmation',

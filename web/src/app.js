@@ -525,7 +525,13 @@ function renderProgress() {
 }
 
 const views = {
-  tasks: ["Tasks", "Nothing to do", "New tasks show up here."],
+  tasks: [
+    "Tasks",
+    "Nothing to do",
+    matchMedia("(hover: none)").matches
+      ? "Tap New task to add one."
+      : "Press N to add a task, or paste a screenshot to start one.",
+  ],
   reminders: [
     "Reminders",
     "No reminders",
@@ -534,7 +540,7 @@ const views = {
   done: [
     "Completed",
     "Nothing completed yet",
-    "Tasks you finish are kept here.",
+    "Finished tasks stay here for a week.",
   ],
 };
 function visibleGroups(tasks) {
@@ -1228,6 +1234,7 @@ async function listConversations() {
   for (const conversation of data.conversations)
     select.add(new Option(conversation.title, conversation.id));
   select.value = state.conversation ?? "";
+  select.hidden = !data.conversations.length;
 }
 async function openConversation(id, before = null) {
   const epoch = state.epoch;
@@ -1248,21 +1255,19 @@ function renderChat() {
   container.replaceChildren();
   if (!state.messages.length) {
     const welcome = element("section", "welcome");
-    const rings = $("#open-chat .rings").cloneNode(true);
     welcome.append(
-      rings,
-      element("h3", "", "What do you need help with?"),
+      element("h3", "", "Ask about your tasks"),
       element(
         "p",
         "muted",
-        "Halo can add, change and organize your tasks. Nothing is saved until you approve it.",
+        "Halo can read your list, suggest an order, and add or change tasks for you.",
       ),
     );
     const suggestions = element("div", "suggestions");
     for (const text of [
       "What should I work on today?",
+      "Which tasks are overdue?",
       "Help me plan my study time",
-      "Organize my tasks",
     ]) {
       suggestions.append(
         button(text, () => {
@@ -1456,8 +1461,10 @@ function openSettings() {
   $("#graduation").value = readLocal(GRADUATION_KEY);
   $("#oauth-origin").textContent = location.origin;
   renderPush();
+  const waiting = state.store?.queue.length ?? 0;
+  $("#unsent").hidden = !waiting;
   $("#pending-summary").textContent =
-    `${state.store?.queue.length ?? 0} unsynced edits on this device. Export them before discarding a conflict.`;
+    `${waiting === 1 ? "1 change is" : `${waiting} changes are`} only on this device. Halo keeps trying to send ${waiting === 1 ? "it" : "them"}.`;
   $("#settings-dialog").showModal();
 }
 
@@ -1756,7 +1763,7 @@ $("#settings-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const id = $("#google-client-id").value.trim();
   if (id && !id.endsWith(".apps.googleusercontent.com")) {
-    toast("Enter a valid Google Web application client ID.");
+    toast("That client ID should end in .apps.googleusercontent.com.");
     return;
   }
   try {
@@ -1991,14 +1998,14 @@ $("#export-edits").addEventListener("click", () => {
 });
 $("#discard-edits").addEventListener("click", async () => {
   if (!state.store?.queue.length) {
-    toast("No queued edits to discard.");
+    toast("There is nothing to discard.");
     return;
   }
   const store = state.store;
   if (
     !(await confirmAction(
       "Discard unsynced edits?",
-      "This removes your queued edits from this browser. It does not change server tasks. Export your edits first if you want to keep a copy.",
+      "These changes are only on this device, so they will be gone. Tasks on your server stay as they are.",
     ))
   )
     return;

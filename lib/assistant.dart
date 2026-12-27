@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:pocketbase/pocketbase.dart';
 
+import 'app_theme.dart';
 import 'assistant_media.dart';
 import 'assistant_rings.dart';
 import 'google_calendar.dart';
@@ -452,11 +453,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 children: [
                   Text(
                     'Halo',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                   ),
                   Text(
-                    'Your task assistant',
-                    style: TextStyle(fontSize: 12, color: Color(0xFFACBCD0)),
+                    'Nothing changes until you approve it',
+                    style: TextStyle(fontSize: 12, color: HaloColors.muted),
                   ),
                 ],
               ),
@@ -504,55 +505,58 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     ),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        key: ValueKey(_conversation),
-                        initialValue:
-                            _conversations.any((c) => c['id'] == _conversation)
-                            ? _conversation
-                            : null,
-                        decoration: const InputDecoration(
-                          labelText: 'Conversations',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: _conversations
-                            .map(
-                              (c) => DropdownMenuItem(
-                                value: c['id'] as String,
-                                child: Text(
-                                  c['title'] as String,
-                                  overflow: TextOverflow.ellipsis,
+              if (_conversations.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          key: ValueKey(_conversation),
+                          initialValue:
+                              _conversations.any(
+                                (c) => c['id'] == _conversation,
+                              )
+                              ? _conversation
+                              : null,
+                          decoration: const InputDecoration(
+                            labelText: 'Conversations',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: _conversations
+                              .map(
+                                (c) => DropdownMenuItem(
+                                  value: c['id'] as String,
+                                  child: Text(
+                                    c['title'] as String,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: _busy
-                            ? null
-                            : (id) {
-                                if (id != null) _run(() => _open(id));
-                              },
-                        isExpanded: true,
+                              )
+                              .toList(),
+                          onChanged: _busy
+                              ? null
+                              : (id) {
+                                  if (id != null) _run(() => _open(id));
+                                },
+                          isExpanded: true,
+                        ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Refresh history',
-                      onPressed: _busy
-                          ? null
-                          : () => _run(() async {
-                              await _list();
-                              if (_conversation != null) {
-                                await _open(_conversation!);
-                              }
-                            }),
-                      icon: const Icon(Icons.refresh),
-                    ),
-                  ],
+                      IconButton(
+                        tooltip: 'Refresh history',
+                        onPressed: _busy
+                            ? null
+                            : () => _run(() async {
+                                await _list();
+                                if (_conversation != null) {
+                                  await _open(_conversation!);
+                                }
+                              }),
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.all(12),
@@ -567,9 +571,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 const LinearProgressIndicator(),
                 const Padding(
                   padding: EdgeInsets.all(8),
-                  child: Text(
-                    'Working on your request… local AI can take a few minutes.',
-                  ),
+                  child: Text('Thinking. This can take a few minutes.'),
                 ),
               ],
               Expanded(
@@ -578,56 +580,39 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   children: [
                     if (_messages.isEmpty)
                       Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const SizedBox(height: 8),
-                          AssistantRings(
-                            size: 112,
-                            active: _busy || _listening,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'What can I help you with?',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                          ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: 14,
-                              horizontal: 12,
-                            ),
-                            child: Text(
-                              'Create tasks, update your plans, or choose what to work on next. You approve changes before they are saved.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: Color(0xFFACBCD0)),
+                          const Text(
+                            'Ask about your tasks',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final suggestion in [
-                                'What should I work on today?',
-                                'Help me plan my study time',
-                                'Organize my tasks',
-                              ])
-                                ActionChip(
-                                  label: Text(suggestion),
-                                  avatar: const Icon(
-                                    Icons.auto_awesome,
-                                    size: 16,
-                                  ),
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _input.text = suggestion,
-                                ),
-                            ],
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Halo can read your list, suggest an order, and add or change tasks for you.',
+                            style: TextStyle(color: HaloColors.muted),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 16),
+                          for (final suggestion in [
+                            'What should I work on today?',
+                            'Which tasks are overdue?',
+                            'Help me plan my study time',
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(40),
+                                  alignment: Alignment.centerLeft,
+                                ),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _input.text = suggestion,
+                                child: Text(suggestion),
+                              ),
+                            ),
                         ],
                       ),
                     if (_hasOlder)
@@ -690,7 +675,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Task changes • ${proposalStatus(p['status'])}',
+                                'Task changes: ${proposalStatus(p['status']).toLowerCase()}',
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                               ...(p['operations'] as List).map(
@@ -771,8 +756,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
                       Expanded(
                         child: Text(
                           _imageText.isEmpty
-                              ? 'Image attached · add a description'
-                              : 'Image attached · text extracted',
+                              ? 'No text found in this image. Describe it in your message.'
+                              : 'Halo will read the text in this image.',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
@@ -883,8 +868,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
                             maxLines: 5,
                             maxLength: 4000,
                             decoration: const InputDecoration(
-                              hintText: 'Ask Halo…',
-                              border: OutlineInputBorder(),
+                              hintText: 'Ask about your tasks',
+                              counterText: '',
                             ),
                             onSubmitted: (_) {
                               if (!_listening && !_mediaBusy) _run(_send);
@@ -895,10 +880,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
                       const SizedBox(width: 8),
                       IconButton.filled(
                         tooltip: 'Send message',
+                        style: IconButton.styleFrom(
+                          backgroundColor: HaloColors.action,
+                          foregroundColor: Colors.white,
+                        ),
                         onPressed: _busy || _listening || _mediaBusy
                             ? null
                             : () => _run(_send),
-                        icon: const Icon(Icons.send),
+                        icon: const Icon(Icons.arrow_upward),
                       ),
                     ],
                   ),

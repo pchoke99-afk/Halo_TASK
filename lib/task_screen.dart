@@ -20,14 +20,30 @@ import 'task_input.dart';
 import 'task_progress.dart';
 
 enum TaskView {
-  tasks('Tasks', Icons.format_list_bulleted, 'Nothing to do'),
-  reminders('Reminders', Icons.notifications_none, 'No reminders'),
-  completed('Completed', Icons.check_circle_outline, 'Nothing completed yet');
+  tasks(
+    'Tasks',
+    Icons.format_list_bulleted,
+    'Nothing to do',
+    'Add a task, or paste a screenshot to start one.',
+  ),
+  reminders(
+    'Reminders',
+    Icons.notifications_none,
+    'No reminders',
+    'Open a task and choose a reminder to see it here.',
+  ),
+  completed(
+    'Completed',
+    Icons.check_circle_outline,
+    'Nothing completed yet',
+    'Finished tasks stay here for a week.',
+  );
 
-  const TaskView(this.label, this.icon, this.empty);
+  const TaskView(this.label, this.icon, this.empty, this.emptyDetail);
   final String label;
   final IconData icon;
   final String empty;
+  final String emptyDetail;
 }
 
 typedef TaskGroup = ({String name, List<AppTask> tasks});
@@ -821,17 +837,20 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
               ),
             ),
             if (groups.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Text(
-                    _loading
-                        ? 'Loading'
-                        : query.isEmpty
-                        ? _view.empty
-                        : 'No matches',
-                    style: const TextStyle(color: HaloColors.muted),
-                  ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(side, 28, side, 0),
+                sliver: SliverToBoxAdapter(
+                  child: _loading
+                      ? const Text(
+                          'Loading',
+                          style: TextStyle(color: HaloColors.muted),
+                        )
+                      : _Empty(
+                          title: query.isEmpty ? _view.empty : 'No matches',
+                          detail: query.isEmpty
+                              ? _view.emptyDetail
+                              : 'Try a different word.',
+                        ),
                 ),
               ),
             for (final group in groups)
@@ -868,6 +887,33 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty({required this.title, required this.detail});
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+    decoration: BoxDecoration(
+      color: HaloColors.glass,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: HaloColors.glassLine),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        Text(detail, style: const TextStyle(color: HaloColors.muted)),
+      ],
+    ),
+  );
 }
 
 class _NewTaskButton extends StatelessWidget {

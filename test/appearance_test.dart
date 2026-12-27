@@ -27,7 +27,7 @@ void main() {
       await tester.pumpAndSettle();
       final context = tester.element(find.byType(AssistantScreen));
       expect(Theme.of(context).brightness, Brightness.dark);
-      expect(find.byType(AssistantRings), findsNWidgets(2));
+      expect(find.byType(AssistantRings), findsOneWidget);
       expect(find.byType(Image), findsNothing);
       expect(tester.takeException(), isNull);
     }
