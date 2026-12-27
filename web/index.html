@@ -337,7 +337,8 @@
 
     <dialog id="task-dialog" class="modal task-editor">
       <form id="task-form">
-        <h2 id="task-dialog-title">New task</h2>
+        <!-- Focus starts here so a saved task opens without the keyboard. -->
+        <h2 id="task-dialog-title" tabindex="-1" autofocus>New task</h2>
         <input id="task-id" type="hidden" />
         <div class="task-content">
           <!-- A textarea with no "name" or "title" about it: iPhone otherwise

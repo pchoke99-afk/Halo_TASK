@@ -108,6 +108,12 @@ function button(label, action, className = "quiet") {
   node.addEventListener("click", action);
   return node;
 }
+// Leave the text field first: iPhone keeps its keyboard bar on screen when a
+// field disappears while it is still being typed in.
+function closeDialog(dialog) {
+  document.activeElement?.blur();
+  dialog.close();
+}
 async function confirmAction(title, details) {
   const dialog = $("#confirm-dialog");
   $("#confirm-title").textContent = title;
@@ -165,7 +171,7 @@ function logout() {
   renderedTasks = "";
   browserSession.clear(signedOutUser);
   $("#remember-me").checked = false;
-  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  document.querySelectorAll("dialog[open]").forEach(closeDialog);
   $("#task-view").hidden = true;
   $("#login-view").hidden = false;
   updateChatBusy();
@@ -1129,7 +1135,7 @@ async function saveTask() {
     return;
   }
   if (state.store !== store) return;
-  $("#task-dialog").close();
+  closeDialog($("#task-dialog"));
   renderTasks();
   syncTasks();
   if (remind && changedReminder && !push.enabledFor(store.user))
@@ -1629,7 +1635,7 @@ $("#delete-task").addEventListener("click", () => {
   const task = state.store.tasks.find(
     (item) => item.id === $("#task-id").value,
   );
-  $("#task-dialog").close();
+  closeDialog($("#task-dialog"));
   if (task) deleteTask(task);
 });
 $("#remind-choice").addEventListener("change", ({ target: { value } }) => {
@@ -1714,7 +1720,7 @@ document.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 for (const node of document.querySelectorAll("[data-close]"))
-  node.addEventListener("click", () => $(`#${node.dataset.close}`).close());
+  node.addEventListener("click", () => closeDialog($(`#${node.dataset.close}`)));
 for (const node of document.querySelectorAll("[data-view]"))
   node.addEventListener("click", () => {
     state.view = node.dataset.view;
@@ -1798,7 +1804,7 @@ $("#settings-form").addEventListener("submit", async (event) => {
   state.calendar.disconnect();
   state.calendarIncluded = false;
   $("#calendar-label").textContent = "Connect Calendar";
-  $("#settings-dialog").close();
+  closeDialog($("#settings-dialog"));
   if (id) {
     try {
       await state.calendar.prepare(id);
@@ -1940,31 +1946,42 @@ if ("serviceWorker" in navigator && isSecureContext) {
   let worker = null;
   let checked = Date.now();
   let updating = false;
+  let touched = false;
+  for (const name of ["pointerdown", "keydown"])
+    addEventListener(name, () => (touched = true), { once: true });
+  const idle = () =>
+    !study.running &&
+    !state.chatBusy &&
+    !state.deleting &&
+    !document.querySelector("dialog[open]");
+  const update = () => {
+    updating = true;
+    worker.waiting?.postMessage("activate");
+  };
+  // Halo opens from this device and fetches a new version quietly. It is used
+  // at once if you have not started anything, and otherwise when you leave.
+  const ready = () => {
+    if (!worker.waiting || !navigator.serviceWorker.controller) return;
+    if (!touched && idle()) update();
+    else if (idle()) toast("A new version of Halo is ready.", "Update", update);
+  };
   navigator.serviceWorker
     .register("/sw.js")
     .then((registration) => {
       worker = registration;
+      const watch = () =>
+        worker.installing?.addEventListener("statechange", ready);
+      worker.addEventListener("updatefound", watch);
+      watch();
+      ready();
     })
     .catch(() => {});
-  // Halo opens from this device, so a new version is fetched quietly and
-  // swapped in once you leave the app with nothing open or unsaved.
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
-      if (Date.now() - checked < 30 * 60000) return;
+      if (Date.now() - checked < 5 * 60000) return;
       checked = Date.now();
       worker?.update().catch(() => {});
-    } else if (
-      worker?.waiting &&
-      !study.running &&
-      !state.chatBusy &&
-      !state.deleting &&
-      !state.store?.queue.length &&
-      !state.files?.uploads.length &&
-      !document.querySelector("dialog[open]")
-    ) {
-      updating = true;
-      worker.waiting.postMessage("activate");
-    }
+    } else if (worker?.waiting && idle()) update();
   });
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (updating) location.reload();
@@ -2037,7 +2054,7 @@ $("#discard-edits").addEventListener("click", async () => {
     toast(error.message);
     if (store.running) return;
   }
-  $("#settings-dialog").close();
+  closeDialog($("#settings-dialog"));
   renderTasks();
   await syncTasks();
 });

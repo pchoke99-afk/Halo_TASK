@@ -781,6 +781,10 @@ dialog {
   margin: 0 auto;
   max-height: calc(var(--seen-height) - var(--top) - 8px);
 }
+dialog:focus,
+#task-dialog-title:focus {
+  outline: none;
+}
 dialog::backdrop {
   background: #000000a6;
 }
