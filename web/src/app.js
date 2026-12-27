@@ -6,13 +6,14 @@ import { Calendar } from "./calendar.js";
 import { graduationCountdown, semesterCountdown } from "./semester.js";
 import { StudyTimer } from "./study.js";
 import { startHalo } from "./halo.js";
+import { FocusScreen, chime, isPhone } from "./focus.js";
 import {
   BrowserSessionStore,
   browserStorage,
   REMEMBER_KEY,
 } from "./browser_session.js";
 
-startHalo(document.querySelector(".backdrop"));
+const halo = startHalo(document.querySelector(".backdrop"));
 
 const browserSession = new BrowserSessionStore({
   persistent: browserStorage("localStorage"),
@@ -247,6 +248,7 @@ function enterApp(session, remember = browserSession.remember) {
   $("#login-view").hidden = true;
   $("#task-view").hidden = false;
   renderTasks();
+  if (study.running && isPhone()) focusScreen.open();
   files
     .load()
     .catch((error) => toast(error.message))
@@ -353,13 +355,24 @@ const study = new StudyTimer(savedStudy(), {
     } catch {
       // The timer still works until this page closes.
     }
+    scheduleAlert();
     renderStudy();
   },
   onFinished: (wasResting) => {
     const text = wasResting ? "Break over" : "Focus done. Time for a break.";
-    toast(text);
-    chime();
-    if (document.hidden && globalThis.Notification?.permission === "granted")
+    if (focusScreen.dialog.open) focusScreen.finish(wasResting);
+    else toast(text);
+    // Coming back long after the end: the notification already said so.
+    if (Date.now() - alertFor < 10000)
+      sound
+        ?.resume()
+        .then(() => chime(sound))
+        .catch(() => {});
+    if (
+      !alertSent &&
+      (document.hidden || isPhone()) &&
+      globalThis.Notification?.permission === "granted"
+    )
       navigator.serviceWorker?.ready
         .then((worker) =>
           worker.showNotification("Halo", {
@@ -372,16 +385,59 @@ const study = new StudyTimer(savedStudy(), {
   },
 });
 let sound;
-function chime() {
-  if (sound?.state !== "running") return;
-  const tone = sound.createOscillator();
-  const volume = sound.createGain();
-  tone.frequency.value = 660;
-  volume.gain.setValueAtTime(0.2, sound.currentTime);
-  volume.gain.exponentialRampToValueAtTime(0.001, sound.currentTime + 1.2);
-  tone.connect(volume).connect(sound.destination);
-  tone.start();
-  tone.stop(sound.currentTime + 1.2);
+const focusScreen = new FocusScreen($("#focus"), study, {
+  onStart: startStudy,
+  // The full-screen timer covers the ring, so the ring can rest.
+  onToggle: (open) => (open ? halo.pause() : halo.resume()),
+});
+
+/* A locked phone stops this page, so the server sends the end-of-timer alert. */
+let alertFor = study.endsAt;
+let alertSent = false;
+let alertQueue = Promise.resolve();
+function scheduleAlert() {
+  const endsAt = study.endsAt;
+  if (endsAt === alertFor) return;
+  const over = alertFor !== null && alertFor <= Date.now();
+  // A timer that ran out keeps its alert. One stopped early loses it.
+  if (endsAt === null && over) return;
+  alertFor = endsAt;
+  alertSent = false;
+  const user = state.store?.user;
+  if (!user || !push.enabledFor(user)) return;
+  alertQueue = alertQueue.then(async () => {
+    if (alertFor !== endsAt) return;
+    try {
+      const seconds = endsAt === null ? 0 : (endsAt - Date.now()) / 1000;
+      await push.timer(seconds, study.resting);
+      if (alertFor === endsAt) alertSent = endsAt !== null;
+    } catch {
+      // Out of reach: this page announces the end itself if it is still open.
+    }
+  });
+}
+function startStudy() {
+  // Browsers allow sound and permission prompts only straight after a tap.
+  sound ??= globalThis.AudioContext && new AudioContext();
+  sound?.resume().catch(() => {});
+  const user = state.store?.user;
+  if (
+    isPhone() &&
+    user &&
+    push.supported &&
+    !push.needsHomeScreen &&
+    Notification.permission === "default"
+  )
+    push
+      .enable(user)
+      .then(() => {
+        if (!study.running) return;
+        alertFor = null;
+        scheduleAlert();
+      })
+      .catch((error) => toast(error.message));
+  study.start();
+  if (isPhone()) focusScreen.open();
 }
 function renderStudy() {
   $("#study").classList.toggle("resting", study.resting);
@@ -402,6 +458,7 @@ function renderStudy() {
     const input = $(`#study-${name}`);
     if (input !== document.activeElement) input.value = study[name];
   }
+  focusScreen.render();
 }
 function renderSemester() {
   const now = new Date();
@@ -1349,11 +1406,11 @@ $("#study-edit").addEventListener("click", () => {
   $("#study-edit").setAttribute("aria-expanded", String(editing));
 });
 $("#study-start").addEventListener("click", () => {
-  if (study.running) return study.pause();
-  // Browsers allow sound only after a tap.
-  sound ??= globalThis.AudioContext && new AudioContext();
-  sound?.resume().catch(() => {});
-  study.start();
+  if (study.running) study.pause();
+  else startStudy();
+});
+$("#study-time").addEventListener("click", () => {
+  if (isPhone() && !study.fresh) focusScreen.open();
 });
 $("#study-reset").addEventListener("click", () => study.reset());
 $("#study-skip").addEventListener("click", () => study.skip());
@@ -1370,7 +1427,7 @@ setInterval(() => {
   if (!study.running) return;
   study.tick();
   if (!document.hidden) renderStudy();
-}, 1000);
+}, 250);
 renderStudy();
 $("#add-task").addEventListener("click", () => editTask());
 $("#task-form").addEventListener("submit", async (event) => {

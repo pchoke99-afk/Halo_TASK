@@ -113,6 +113,15 @@ export class Push {
     });
   }
 
+  /** Asks the server to announce the end of a timer. Zero seconds cancels it. */
+  async timer(seconds, resting) {
+    const subscription = await this.subscription();
+    await this.api("/push/timer", {
+      method: "POST",
+      body: { endpoint: subscription?.endpoint ?? "", seconds, resting },
+    });
+  }
+
   async test() {
     const subscription = await this.subscription();
     await this.api("/push/test", {

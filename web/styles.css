@@ -765,6 +765,107 @@ dialog {
 dialog::backdrop {
   background: #000000a6;
 }
+/* The phone's full-screen timer: plain black, so it glows less and uses less
+   battery. */
+.focus {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+.focus[open] {
+  display: grid;
+  place-items: center;
+}
+.focus-face {
+  display: grid;
+  justify-items: center;
+  transform: translate(var(--shift-x, 0), var(--shift-y, 0));
+}
+.focus h2 {
+  font-size: clamp(17px, 5vmin, 24px);
+  font-weight: 500;
+  color: var(--accent);
+}
+.focus strong {
+  font-size: min(29vw, 56dvh);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.focus.long strong {
+  font-size: min(23vw, 56dvh);
+}
+.focus-track {
+  width: min(60vw, 420px);
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: #ffffff1f;
+  overflow: hidden;
+}
+.focus-track i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+.focus:is(.resting:not(.finished), .finished) h2 {
+  color: var(--good);
+}
+.focus.resting .focus-track i {
+  background: var(--good);
+}
+.focus > [data-focus="close"],
+.focus-actions {
+  position: absolute;
+  transition: opacity 0.4s;
+}
+.focus > [data-focus="close"] {
+  top: calc(env(safe-area-inset-top) + 12px);
+  right: calc(env(safe-area-inset-right) + 16px);
+  width: 44px;
+  height: 44px;
+}
+.focus-actions {
+  bottom: calc(env(safe-area-inset-bottom) + 18px);
+  display: flex;
+  gap: 12px;
+}
+.focus-actions button {
+  min-width: 124px;
+  min-height: 46px;
+  border-radius: 23px;
+  font-size: 16px;
+}
+.focus-actions button:not(.primary) {
+  background: #ffffff1a;
+}
+.focus.idle > [data-focus="close"],
+.focus.idle .focus-actions {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Sideways, the digits move up to leave the buttons their own row. */
+@media (orientation: portrait) {
+  .focus-actions {
+    bottom: calc(env(safe-area-inset-bottom) + 48px);
+  }
+}
+@media (orientation: landscape) {
+  .focus-face {
+    margin-bottom: 52px;
+  }
+}
 .dialog-heading,
 .dialog-actions,
 .button-row {

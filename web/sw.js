@@ -14,6 +14,7 @@ const SHELL = [
   "/src/semester.js",
   "/src/study.js",
   "/src/halo.js",
+  "/src/focus.js",
   "/apple-touch-icon.png",
   "/icon.svg",
   "/icon-192.png",
@@ -78,7 +79,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || "Halo", {
       body: data.body || "Open Halo to see your reminder.",
-      tag: data.task || "halo",
+      tag: data.tag || data.task || "halo",
       icon: "/icon-192.png",
       data: { task: data.task },
     }),

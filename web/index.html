@@ -575,6 +575,20 @@
         </div>
       </form>
     </dialog>
+    <dialog id="focus" class="focus" aria-label="Focus timer">
+      <button class="icon-button" data-focus="close" aria-label="Back to tasks">
+        <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+      </button>
+      <div class="focus-face">
+        <h2 data-focus="phase" aria-live="polite"></h2>
+        <strong data-focus="time" role="timer"></strong>
+        <div class="focus-track"><i data-focus="left"></i></div>
+      </div>
+      <div class="focus-actions">
+        <button data-focus="end">End</button
+        ><button data-focus="toggle" class="primary"></button>
+      </div>
+    </dialog>
     <canvas id="confetti" aria-hidden="true"></canvas>
     <div id="toast" class="toast" role="status" hidden>
       <span id="toast-text"></span><button id="toast-action" hidden></button>

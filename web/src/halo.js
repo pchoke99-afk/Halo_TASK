@@ -457,10 +457,11 @@ export function startHalo(backdrop) {
   let last = -Infinity;
   let sharpness = 1;
   let slow = 0;
+  let covered = false;
 
   function tick(now) {
     frame = 0;
-    if (!draw) return;
+    if (!draw || covered) return;
     // Twenty frames a second is smooth for something this slow.
     if (now - last > 47) {
       // Struggling graphics get a softer picture rather than a sluggish app.
@@ -505,4 +506,13 @@ export function startHalo(backdrop) {
     if (!document.hidden) start();
   });
   start();
+  return {
+    pause() {
+      covered = true;
+    },
+    resume() {
+      covered = false;
+      if (draw) wake();
+    },
+  };
 }

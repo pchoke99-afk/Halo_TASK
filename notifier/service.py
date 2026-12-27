@@ -31,6 +31,9 @@ PUSH_HOSTS = re.compile(
     r'|[a-z0-9.-]+\.notify\.windows\.com|updates\.push\.services\.mozilla\.com)')
 MAX_DEVICES = 20
 REFRESH_AFTER = 12 * 3600
+MAX_TIMER = 3 * 3600
+# A timer that rang long ago is no longer news.
+TIMER_LATE_LIMIT = 300
 # After an outage, late reminders are still useful for a day, then only noise.
 LATE_LIMIT = dt.timedelta(hours=24)
 
@@ -90,6 +93,7 @@ class Store:
             CREATE TABLE IF NOT EXISTS sent(
                 endpoint TEXT, task TEXT, remind_at TEXT, at REAL,
                 PRIMARY KEY(endpoint, task, remind_at));
+            CREATE TABLE IF NOT EXISTS timers(endpoint TEXT PRIMARY KEY, at REAL, body TEXT);
         ''')
 
     def run(self, sql, values=()):
@@ -121,6 +125,17 @@ class Store:
     def forget(self, endpoint):
         self.run('DELETE FROM devices WHERE endpoint=?', (endpoint,))
         self.run('DELETE FROM sent WHERE endpoint=?', (endpoint,))
+        self.run('DELETE FROM timers WHERE endpoint=?', (endpoint,))
+
+    def set_timer(self, endpoint, seconds, resting):
+        """Each device has one focus timer. Zero seconds cancels it."""
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 <= seconds <= MAX_TIMER:
+            raise Error(400, 'Invalid timer.')
+        if seconds == 0:
+            self.run('DELETE FROM timers WHERE endpoint=?', (endpoint,))
+            return
+        body = 'Break over' if resting is True else 'Focus done. Time for a break.'
+        self.run('INSERT OR REPLACE INTO timers VALUES(?,?,?)', (endpoint, time.time() + seconds, body))
 
 
 def public_key(vapid):
@@ -152,13 +167,13 @@ class Notifier:
         self.vapid = store.vapid()
         self.contact = os.environ.get('VAPID_CONTACT', 'mailto:halo@example.com')
 
-    def push(self, device, payload):
+    def push(self, device, payload, ttl=86400):
         """True when delivered. A device the push service has dropped is forgotten."""
         endpoint, p256dh, auth = device
         try:
             self.send(subscription_info={'endpoint': endpoint, 'keys': {'p256dh': p256dh, 'auth': auth}},
                       data=json.dumps(payload), vapid_private_key=self.vapid,
-                      vapid_claims={'sub': self.contact}, ttl=86400,
+                      vapid_claims={'sub': self.contact}, ttl=ttl,
                       headers={'Urgency': 'high'}, timeout=10)
             return True
         except WebPushException as exc:
@@ -198,6 +213,25 @@ class Notifier:
                              {'title': task['title'][:200], 'body': 'Reminder', 'task': task['id']}):
                     self.store.run('INSERT OR IGNORE INTO sent VALUES(?,?,?,?)', (*key, time.time()))
         self.store.run('DELETE FROM sent WHERE at<?', (time.time() - 7 * 86400,))
+
+    def ring(self, now=None):
+        """Announces finished focus timers."""
+        now = now or time.time()
+        for at, body, *device in self.store.run(
+                'SELECT t.at,t.body,d.endpoint,d.p256dh,d.auth FROM timers t JOIN devices d USING(endpoint) '
+                'WHERE t.at<=?', (now,)):
+            if now - at < TIMER_LATE_LIMIT and not self.push(
+                    device, {'title': 'Halo', 'body': body, 'tag': 'study'}, TIMER_LATE_LIMIT) and now - at < 20:
+                continue  # Try again for a few seconds.
+            self.store.run('DELETE FROM timers WHERE endpoint=? AND at=?', (device[0], at))
+
+    def timer_loop(self):
+        while True:
+            try:
+                self.ring()
+            except Exception:
+                log.exception('Timer check failed')
+            time.sleep(1)
 
     def loop(self):
         while True:
@@ -250,7 +284,7 @@ class Handler(BaseHTTPRequestHandler):
                 # The endpoint is an unguessable capability, so signed-out devices can still opt out.
                 store.forget(str(body.get('endpoint', '')))
                 return self.reply(200, {'ok': True})
-            if self.path not in ('/subscribe', '/test'):
+            if self.path not in ('/subscribe', '/test', '/timer'):
                 raise Error(404, 'Not found.')
             token = self.headers.get('Authorization', '').removeprefix('Bearer ')
             if not token:
@@ -263,6 +297,9 @@ class Handler(BaseHTTPRequestHandler):
                                (str(body.get('endpoint', '')), user))
             if not device:
                 raise Error(404, 'Turn notifications on first.')
+            if self.path == '/timer':
+                store.set_timer(device[0][0], body.get('seconds'), body.get('resting'))
+                return self.reply(200, {'ok': True})
             if not self.notifier.push(device[0], {'title': 'Halo', 'body': 'Notifications are working.'}):
                 raise Error(502, 'The push service did not accept the notification.')
             self.reply(200, {'ok': True})
@@ -278,4 +315,5 @@ if __name__ == '__main__':
     os.umask(0o077)
     Handler.notifier = Notifier(Store(os.environ.get('DATA_FILE', '/data/notifier.sqlite3')), PocketBase())
     threading.Thread(target=Handler.notifier.loop, daemon=True).start()
+    threading.Thread(target=Handler.notifier.timer_loop, daemon=True).start()
     ThreadingHTTPServer((os.environ.get('HOST', '0.0.0.0'), int(os.environ.get('PORT', '8080'))), Handler).serve_forever()

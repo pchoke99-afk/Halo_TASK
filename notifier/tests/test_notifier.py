@@ -96,6 +96,33 @@ class NotifierTests(unittest.TestCase):
         self.notifier.tick(NOW)
         self.assertEqual(self.store.run('SELECT * FROM devices'), [])
 
+    def test_focus_timer_rings_once_and_can_be_cancelled(self):
+        device, now = 'https://web.push.apple.com/device', time.time()
+        self.store.set_timer(device, 60, False)
+        self.notifier.ring(now + 50)
+        self.assertEqual(self.sent, [])
+        self.notifier.ring(now + 62)
+        self.notifier.ring(now + 63)
+        self.assertEqual(self.sent, [{'title': 'Halo', 'body': 'Focus done. Time for a break.', 'tag': 'study'}])
+        self.store.set_timer(device, 60, True)
+        self.store.set_timer(device, 0, True)
+        self.notifier.ring(now + 62)
+        self.assertEqual(len(self.sent), 1)
+        # Retried briefly, then dropped. A long outage stays silent.
+        self.store.set_timer(device, 60, True)
+        self.failure = OSError('offline')
+        self.notifier.ring(now + 62)
+        self.failure = None
+        self.notifier.ring(now + 64)
+        self.assertEqual(self.sent[-1]['body'], 'Break over')
+        self.store.set_timer(device, 60, True)
+        self.notifier.ring(now + 4000)
+        self.assertEqual(len(self.sent), 2)
+        self.assertEqual(self.store.run('SELECT * FROM timers'), [])
+        for bad in (None, '5', -1, True, float('nan'), 10 ** 6):
+            with self.assertRaises(Error, msg=bad):
+                self.store.set_timer(device, bad, False)
+
     def test_only_real_push_services_are_accepted(self):
         for url in ('http://web.push.apple.com/x', 'https://127.0.0.1/x', 'https://evil.example/x',
                     'https://web.push.apple.com.evil.example/x', 'https://a@web.push.apple.com/x',
