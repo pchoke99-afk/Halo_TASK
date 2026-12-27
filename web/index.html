@@ -174,51 +174,6 @@
             ><span>Completed</span>
           </button>
         </nav>
-        <button
-          class="study-toggle"
-          data-study
-          aria-expanded="false"
-          aria-controls="study"
-        >
-          <svg class="icon" aria-hidden="true"><use href="#i-timer" /></svg
-          >Study
-        </button>
-        <section id="study" class="study" aria-label="Study timer" hidden>
-          <h2 id="study-phase"></h2>
-          <strong id="study-time" role="timer"></strong>
-          <div class="study-actions">
-            <button id="study-start" class="primary"></button
-            ><button
-              id="study-reset"
-              class="icon-button"
-              aria-label="Start over"
-              title="Start over"
-            >
-              <svg class="icon" aria-hidden="true">
-                <use href="#i-reset" />
-              </svg></button
-            ><button id="study-skip" class="icon-button">
-              <svg class="icon" aria-hidden="true"><use href="#i-skip" /></svg>
-            </button>
-          </div>
-          <div id="study-lengths" class="study-lengths">
-            <label
-              >Focus min<input
-                id="study-focus"
-                type="number"
-                inputmode="numeric"
-                min="1"
-                max="180" /></label
-            ><label
-              >Break min<input
-                id="study-rest"
-                type="number"
-                inputmode="numeric"
-                min="1"
-                max="60"
-            /></label>
-          </div>
-        </section>
         <div
           id="progress"
           class="goal"
@@ -242,14 +197,66 @@
           </div>
           <span>Tasks done today</span>
         </div>
+        <section id="study" class="study" aria-label="Study timer">
+          <h2 id="study-phase"></h2>
+          <strong id="study-time" role="timer"></strong>
+          <div class="study-actions">
+            <button id="study-start" class="primary"></button
+            ><button
+              id="study-reset"
+              class="icon-button"
+              aria-label="Start over"
+              title="Start over"
+            >
+              <svg class="icon" aria-hidden="true">
+                <use href="#i-reset" />
+              </svg></button
+            ><button
+              id="study-edit"
+              class="icon-button"
+              aria-label="Change times"
+              aria-expanded="false"
+              aria-controls="study-lengths"
+            >
+              <svg class="icon" aria-hidden="true">
+                <use href="#i-settings" />
+              </svg></button
+            ><button id="study-skip" class="icon-button">
+              <svg class="icon" aria-hidden="true"><use href="#i-skip" /></svg>
+            </button>
+          </div>
+          <div id="study-lengths" class="study-lengths">
+            <label
+              >Focus min<input
+                id="study-focus"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max="180" /></label
+            ><label
+              >Break min<input
+                id="study-rest"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max="60"
+            /></label>
+          </div>
+        </section>
         <div class="semester">
-          <strong id="semester-title"></strong>
-          <span id="semester-detail"></span>
+          <svg class="rutgers" viewBox="0 0 100 100" role="img" aria-label="Rutgers">
+            <path fill-rule="evenodd" d="M6 8H64C82 8 92 18 92 34C92 46 86 54 76 58L86 74H95V92H68L50 62H42V74H52V92H6V74H16V26H6ZM42 26H60C65 26 67 29 67 34C67 41 65 44 60 44H42Z" />
+          </svg>
+          <div>
+            <strong id="semester-title"></strong>
+            <span id="semester-detail"></span>
+          </div>
           <progress
             id="semester-progress"
             max="1"
             aria-label="Semester progress"
           ></progress>
+          <span id="semester-note"></span>
           <span id="graduation-left"></span>
         </div>
       </header>
@@ -277,16 +284,6 @@
             >
               <svg class="icon" aria-hidden="true">
                 <use href="#i-sync" />
-              </svg></button
-            ><button
-              class="icon-button study-icon"
-              data-study
-              aria-label="Study timer"
-              aria-expanded="false"
-              aria-controls="study"
-            >
-              <svg class="icon" aria-hidden="true">
-                <use href="#i-timer" />
               </svg></button
             ><button
               id="settings"

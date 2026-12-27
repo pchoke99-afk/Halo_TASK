@@ -42,6 +42,7 @@ app.*.map.json
 /release/
 /private/
 /.swarm/
+/.migrations/
 
 # Widget Preview related
 .widget_preview/

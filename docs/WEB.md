@@ -53,6 +53,23 @@ Check the address with `tailscale serve status`. Open its **https://…ts.net/**
 
 The server must remain powered on and connected for synchronization and AI. The browser frontend does not require the Mac or its SSH tunnel. Tailscale Serve shares inside your tailnet; do **not** use Funnel or open router ports for this deployment.
 
+## Updating the server
+
+From the repository folder on the Mac, upload the update. This changes nothing that is running:
+
+```sh
+git archive HEAD web notifier pb_hooks pb_migrations deploy | ssh n8@100.117.123.116 \
+  'rm -rf ~/services/halo-update && mkdir -p ~/services/halo-update && tar x -C ~/services/halo-update'
+```
+
+Then run it. It asks for the server password:
+
+```sh
+ssh -t n8@100.117.123.116 'sudo sh ~/services/halo-update/deploy/update-server.sh'
+```
+
+It builds everything first, backs up to `~/halo-backups`, rehearses the database change on a copy, and puts the previous version back if a step fails. It also closes public sign-ups, restricts the database folder to root, and keeps completed tasks for one week.
+
 ## Attachments and reminders
 
 Both need `pb_migrations/1798300000_reminders_and_files.js` on PocketBase. It adds an optional `remind_at` field to tasks and an owner-only `task_files` collection, and leaves existing tasks and rules alone. Until it is applied, the apps hide these features. **Back up `pb_data` before applying it, and try it on a copy first.** It has no automatic rollback: restore the backup to undo it.

@@ -13,7 +13,6 @@ class StudyTimer extends ChangeNotifier {
     this.clock = DateTime.now,
   }) {
     if (saved is Map) {
-      open = saved['open'] == true;
       focus = _minutes(saved['focus'], 25, maxFocus);
       rest = _minutes(saved['rest'], 5, maxRest);
       resting = saved['resting'] == true;
@@ -43,7 +42,6 @@ class StudyTimer extends ChangeNotifier {
   final void Function(bool wasResting)? onFinished;
   final DateTime Function() clock;
 
-  bool open = false;
   bool resting = false;
   int focus = 25, rest = 5;
   Duration? _left;
@@ -71,13 +69,6 @@ class StudyTimer extends ChangeNotifier {
         '${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
-  void toggleOpen() {
-    open = !open;
-    // Closing study mode must not leave a hidden timer running.
-    if (!open && running) return pause();
-    _changed();
-  }
-
   void setLengths({int? focus, int? rest}) {
     this.focus = _minutes(focus, this.focus, maxFocus);
     this.rest = _minutes(rest, this.rest, maxRest);
@@ -91,6 +82,10 @@ class StudyTimer extends ChangeNotifier {
     _run();
     onSchedule?.call(_endsAt, resting);
     _changed();
+  }
+
+  void reschedule() {
+    if (running) onSchedule?.call(_endsAt, resting);
   }
 
   void pause() {
@@ -145,7 +140,6 @@ class StudyTimer extends ChangeNotifier {
 
   void _changed() {
     onSave({
-      'open': open,
       'focus': focus,
       'rest': rest,
       'resting': resting,

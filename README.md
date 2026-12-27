@@ -11,6 +11,8 @@ Tasks can hold screenshots and files, and reminders arrive as notifications. Att
 | `backend/` | Halo assistant service |
 | `notifier/` | iPhone and browser notifications |
 | `pb_migrations/` | Database updates |
+| `pb_hooks/` | Deletes tasks one week after they are completed |
+| `deploy/` | Server update script |
 | `docs/` | Setup guides |
 | `release/` | Finished builds from `./build.sh`; not in Git |
 
@@ -26,7 +28,7 @@ Windows builds come from the [Desktop builds](https://github.com/pchoke99-afk/Ha
 
 ## Study mode and the semester countdown
 
-**Study** opens a focus and break timer with lengths you choose. On Mac and Windows the system announces the end even if Halo is hidden. A phone can only do so while Halo is on screen. Settings are kept per device.
+The timer under the progress ring alternates focus and break, with lengths you choose. On Mac and Windows the system announces the end even if Halo is hidden. A phone can only do so while Halo is on screen. Settings are kept per device.
 
 The countdown covers Rutgers–New Brunswick fall and spring semesters through Spring 2029. When [Rutgers](https://scheduling.rutgers.edu/academic-calendar/) publishes changes, update both `lib/semester.dart` and `web/src/semester.js`.
 

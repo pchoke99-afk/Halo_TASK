@@ -6,25 +6,22 @@ import 'semester.dart';
 import 'study.dart';
 
 class StudyPanel extends StatelessWidget {
-  const StudyPanel({super.key, required this.timer});
+  const StudyPanel({super.key, required this.timer, required this.onStart});
   final StudyTimer timer;
+  final VoidCallback onStart;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: timer,
-    builder: (context, _) => Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: BoxDecoration(
-        color: HaloColors.glass,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: HaloColors.glassLine),
-      ),
+    builder: (context, _) => ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 260),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             timer.resting ? 'Break' : 'Focus',
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -33,19 +30,20 @@ class StudyPanel extends StatelessWidget {
           ),
           Text(
             timer.label,
+            textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 40,
-              height: 1.2,
+              fontSize: 34,
+              height: 1.15,
               fontWeight: FontWeight.w600,
               fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Row(
             children: [
               Expanded(
                 child: FilledButton(
-                  onPressed: timer.running ? timer.pause : timer.start,
+                  onPressed: timer.running ? timer.pause : onStart,
                   child: Text(
                     timer.running
                         ? 'Pause'
@@ -162,36 +160,116 @@ class SemesterCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final semester = semesterCountdown(now);
     final graduating = graduationCountdown(graduation, now);
-    const muted = TextStyle(color: HaloColors.muted, fontSize: 12);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            semester.title,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          Text(semester.detail, style: muted),
-          if (semester.progress > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: LinearProgressIndicator(
-                value: semester.progress,
-                minHeight: 4,
-                borderRadius: BorderRadius.circular(2),
-                backgroundColor: HaloColors.glassLine,
-                semanticsLabel: 'Semester progress',
+    const muted = TextStyle(color: HaloColors.muted, fontSize: 13);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          spacing: 10,
+          children: [
+            const RutgersMark(size: 52),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    semester.title,
+                    style: const TextStyle(
+                      fontSize: 28,
+                      height: 1.1,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    semester.detail,
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                ],
               ),
             ),
-          if (graduating != null)
+          ],
+        ),
+        if (semester.progress > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: LinearProgressIndicator(
+              value: semester.progress,
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(3),
+              color: RutgersMark.scarlet,
+              backgroundColor: HaloColors.glassLine,
+              semanticsLabel: 'Semester progress',
+            ),
+          ),
+        for (final line in [semester.note, ?graduating])
+          if (line.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text(graduating, style: muted),
+              child: Text(line, style: muted),
             ),
-        ],
-      ),
+      ],
     );
   }
+}
+
+/// A scarlet block R. Same shape as #i-rutgers in web/index.html.
+class RutgersMark extends StatelessWidget {
+  const RutgersMark({super.key, required this.size});
+  static const scarlet = Color(0xFFCC0033);
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Rutgers',
+    child: CustomPaint(size: Size.square(size), painter: const _BlockR()),
+  );
+}
+
+class _BlockR extends CustomPainter {
+  const _BlockR();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 100, size.height / 100);
+    final letter = Path()
+      ..fillType = PathFillType.evenOdd
+      ..moveTo(6, 8)
+      ..lineTo(64, 8)
+      ..cubicTo(82, 8, 92, 18, 92, 34)
+      ..cubicTo(92, 46, 86, 54, 76, 58)
+      ..lineTo(86, 74)
+      ..lineTo(95, 74)
+      ..lineTo(95, 92)
+      ..lineTo(68, 92)
+      ..lineTo(50, 62)
+      ..lineTo(42, 62)
+      ..lineTo(42, 74)
+      ..lineTo(52, 74)
+      ..lineTo(52, 92)
+      ..lineTo(6, 92)
+      ..lineTo(6, 74)
+      ..lineTo(16, 74)
+      ..lineTo(16, 26)
+      ..lineTo(6, 26)
+      ..close()
+      ..moveTo(42, 26)
+      ..lineTo(60, 26)
+      ..cubicTo(65, 26, 67, 29, 67, 34)
+      ..cubicTo(67, 41, 65, 44, 60, 44)
+      ..lineTo(42, 44)
+      ..close();
+    canvas
+      ..drawPath(letter, Paint()..color = RutgersMark.scarlet)
+      ..drawPath(
+        letter,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4
+          ..color = const Color(0xFFFFFFFF),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_BlockR old) => false;
 }

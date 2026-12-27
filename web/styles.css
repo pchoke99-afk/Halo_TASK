@@ -272,32 +272,9 @@ input[type="checkbox"] {
   background: var(--glass-line);
   color: var(--text);
 }
-.study-toggle {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  margin-top: 2px;
-  padding: 0 8px;
-  color: var(--muted);
-}
-[data-study][aria-expanded="true"] {
-  color: var(--text);
-}
-.study-icon {
-  display: none;
-}
 .study {
-  margin-top: 6px;
-  padding: 10px 12px 12px;
-  border: 1px solid var(--glass-line);
-  border-radius: 12px;
-  background: var(--glass);
-}
-@media (min-width: 761px) {
-  .sidebar:has(.study:not([hidden])) .goal {
-    --ring: 100px;
-  }
+  margin-bottom: 16px;
+  text-align: center;
 }
 .study h2 {
   font-size: 13px;
@@ -308,19 +285,22 @@ input[type="checkbox"] {
 }
 #study-time {
   display: block;
-  font-size: 40px;
+  font-size: 34px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 .study-actions,
 .study-lengths {
   display: flex;
   gap: 4px;
-  margin-top: 8px;
+  margin-top: 6px;
 }
 .study-actions .primary {
   flex: 1;
+}
+#study-edit {
+  display: none;
 }
 .study-lengths {
   gap: 8px;
@@ -329,6 +309,7 @@ input[type="checkbox"] {
   flex: 1;
   min-width: 0;
   font-size: 12px;
+  text-align: left;
   color: var(--muted);
 }
 .study-lengths input {
@@ -336,16 +317,36 @@ input[type="checkbox"] {
 }
 .semester {
   display: grid;
-  gap: 1px;
+  grid-template-columns: 52px 1fr;
+  align-items: center;
+  gap: 0 10px;
   margin-top: auto;
-  padding: 14px 8px 0;
+  padding: 14px 4px 0;
   border-top: 1px solid var(--glass-line);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
+.rutgers {
+  width: 52px;
+  height: 52px;
+  fill: #c03;
+  stroke: #fff;
+  stroke-width: 4;
+}
 .semester strong {
+  display: block;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+}
+.semester > :is(progress, span) {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+}
+#semester-detail {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text);
 }
 .semester span:empty {
@@ -354,10 +355,9 @@ input[type="checkbox"] {
 .semester progress {
   appearance: none;
   width: 100%;
-  height: 4px;
-  margin: 6px 0;
+  height: 6px;
   border: 0;
-  border-radius: 2px;
+  border-radius: 3px;
   overflow: hidden;
   background: var(--glass-line);
 }
@@ -365,16 +365,16 @@ input[type="checkbox"] {
   background: transparent;
 }
 .semester progress::-webkit-progress-value {
-  background: var(--accent);
+  background: #c03;
 }
 .semester progress::-moz-progress-bar {
-  background: var(--accent);
+  background: #c03;
 }
 .goal {
   display: grid;
   justify-items: center;
   gap: 10px;
-  margin: 24px 0;
+  margin: 16px 0 14px;
   color: var(--muted);
   font-size: 13px;
 }
@@ -1134,8 +1134,6 @@ legend {
   }
   .brand,
   #sync,
-  .study-toggle,
-  .semester progress,
   .views :is(.icon, b),
   .goal > span,
   .ring strong,
@@ -1231,30 +1229,45 @@ legend {
   .empty.all-done {
     display: block;
   }
-  .study-icon {
-    display: inline-grid;
-  }
-  .study {
-    order: 1;
-    margin-top: 12px;
-    padding: 12px 16px 16px;
-  }
-  /* One quiet line, so the list stays the focus. */
   .semester {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 8px;
-    margin: 2px 0 0;
+    margin: 14px 0 0;
     padding: 0;
     border: 0;
-    font-size: 14px;
   }
-  .semester strong {
-    font-weight: 500;
-    color: var(--muted);
+  /* One slim row; the lengths open below it. */
+  .study {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    align-items: center;
+    gap: 0 10px;
+    margin: 12px 0 0;
+    text-align: left;
   }
-  #semester-detail {
+  .study h2 {
+    font-size: 15px;
+  }
+  #study-time {
+    font-size: 26px;
+  }
+  .study-actions {
+    justify-content: end;
+    margin: 0;
+  }
+  .study-actions .primary {
+    order: 1;
+    flex: none;
+    min-width: 84px;
+  }
+  .study.fresh #study-edit {
+    display: inline-grid;
+  }
+  .study.fresh :is(#study-reset, #study-skip),
+  .study:not(.editing) .study-lengths {
     display: none;
+  }
+  .study-lengths {
+    grid-column: 1 / -1;
+    margin-top: 10px;
   }
   .views {
     order: 1;

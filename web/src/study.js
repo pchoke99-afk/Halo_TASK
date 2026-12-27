@@ -12,7 +12,6 @@ export class StudyTimer {
     this.onSave = onSave;
     this.onFinished = onFinished;
     this.clock = clock;
-    this.open = saved?.open === true;
     this.resting = saved?.resting === true;
     this.focus = minutes(saved?.focus, 25, MAX_FOCUS);
     this.rest = minutes(saved?.rest, 5, MAX_REST);
@@ -43,12 +42,6 @@ export class StudyTimer {
       .join(":");
   }
 
-  toggleOpen() {
-    this.open = !this.open;
-    // Closing study mode must not leave a hidden timer running.
-    if (!this.open && this.running) this.pause();
-    else this.save();
-  }
   setLengths({ focus, rest }) {
     this.focus = minutes(focus, this.focus, MAX_FOCUS);
     this.rest = minutes(rest, this.rest, MAX_REST);
@@ -84,7 +77,7 @@ export class StudyTimer {
     this.onFinished?.(wasResting);
   }
   save() {
-    const { open, focus, rest, resting, left, endsAt } = this;
-    this.onSave({ open, focus, rest, resting, left, endsAt });
+    const { focus, rest, resting, left, endsAt } = this;
+    this.onSave({ focus, rest, resting, left, endsAt });
   }
 }

@@ -29,7 +29,12 @@ DateTime _utcDay(String date) => DateTime.parse('${date}T00:00:00Z');
 DateTime _today(DateTime now) => DateTime.utc(now.year, now.month, now.day);
 String _days(int count) => '$count ${count == 1 ? 'day' : 'days'}';
 
-typedef Countdown = ({String title, String detail, double progress});
+typedef Countdown = ({
+  String title,
+  String detail,
+  String note,
+  double progress,
+});
 
 /// The current semester, or the wait for the next one.
 Countdown semesterCountdown(DateTime now) {
@@ -37,27 +42,30 @@ Countdown semesterCountdown(DateTime now) {
   final term = semesters.where((term) => !today.isAfter(term.end)).firstOrNull;
   if (term == null) {
     return (
-      title: 'Rutgers calendar',
+      title: 'Rutgers',
       detail: 'Halo needs the next semester dates',
+      note: '',
       progress: 0,
     );
   }
   if (today.isBefore(term.start)) {
     return (
-      title: '${_days(term.start.difference(today).inDays)} to ${term.name}',
-      detail: term.name.startsWith('Spring') ? 'Winter break' : 'Summer break',
+      title: _days(term.start.difference(today).inDays),
+      detail: 'until ${term.name}',
+      note: '',
       progress: 0,
     );
   }
   final left = term.end.difference(today).inDays;
   final classes = term.classesEnd.difference(today).inDays;
   return (
-    title: left == 0 ? 'Last day of ${term.name}' : '${_days(left)} left',
-    detail: classes > 0
-        ? '${term.name}, classes end in ${_days(classes)}'
+    title: left == 0 ? 'Last day' : _days(left),
+    detail: left == 0 ? 'of ${term.name}' : 'left in ${term.name}',
+    note: classes > 0
+        ? 'Classes end in ${_days(classes)}'
         : classes == 0
-        ? '${term.name}, last day of classes'
-        : '${term.name}, finals',
+        ? 'Last day of classes'
+        : 'Classes are over',
     progress:
         today.difference(term.start).inDays /
         term.end.difference(term.start).inDays,

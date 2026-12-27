@@ -29,25 +29,29 @@ export function semesterCountdown(now) {
   const term = semesters.find((item) => day <= item.end);
   if (!term)
     return {
-      title: "Rutgers calendar",
+      title: "Rutgers",
       detail: "Halo needs the next semester dates",
+      note: "",
       progress: 0,
     };
   const { name, start, classesEnd, end } = term;
   if (day < start)
     return {
-      title: `${days(start - day)} to ${name}`,
-      detail: name.startsWith("Spring") ? "Winter break" : "Summer break",
+      title: days(start - day),
+      detail: `until ${name}`,
+      note: "",
       progress: 0,
     };
+  const lastDay = day === end;
   return {
-    title: day === end ? `Last day of ${name}` : `${days(end - day)} left`,
-    detail:
+    title: lastDay ? "Last day" : days(end - day),
+    detail: `${lastDay ? "of" : "left in"} ${name}`,
+    note:
       day < classesEnd
-        ? `${name}, classes end in ${days(classesEnd - day)}`
+        ? `Classes end in ${days(classesEnd - day)}`
         : day === classesEnd
-          ? `${name}, last day of classes`
-          : `${name}, finals`,
+          ? "Last day of classes"
+          : "Classes are over",
     progress: (day - start) / (end - start),
   };
 }

@@ -480,9 +480,10 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _startStudy() async {
-    _study.toggleOpen();
-    if (_study.open && _reminders.isSupported) {
-      await _reminders.requestPermission();
+    _study.start();
+    if (_reminders.isSupported && await _reminders.requestPermission()) {
+      // The first request may have been answered after the timer started.
+      _study.reschedule();
     }
   }
 
@@ -684,10 +685,8 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Padding(
-                                padding: EdgeInsets.only(left: 8, bottom: 6),
-                                child: _GoalCaption(),
-                              ),
+                              const _GoalCaption(),
+                              const SizedBox(height: 8),
                               SemesterCard(now: now, graduation: _graduation),
                             ],
                           ),
@@ -695,7 +694,9 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    _StudyButton(timer: _study, onPressed: _startStudy),
+                    Center(
+                      child: StudyPanel(timer: _study, onStart: _startStudy),
+                    ),
                     const SizedBox(height: 16),
                   ],
                   Row(
@@ -918,75 +919,40 @@ class _Sidebar extends StatelessWidget {
                 ),
               ),
             ),
-          _StudyButton(timer: study, onPressed: onStudy),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(top: 22),
-              child: Column(
-                children: [
-                  ListenableBuilder(
-                    listenable: study,
-                    builder: (_, _) => _Goal(
-                      completed: completed,
-                      size: study.open ? 100 : 148,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  const _GoalCaption(),
-                ],
+            child: LayoutBuilder(
+              builder: (context, space) => SingleChildScrollView(
+                padding: const EdgeInsets.only(top: 14),
+                child: Column(
+                  children: [
+                    // The ring gives way in a short window, so Start stays in view.
+                    if (space.maxHeight >= 278) ...[
+                      _Goal(
+                        completed: completed,
+                        size: (space.maxHeight - 206).clamp(72, 148),
+                      ),
+                      const SizedBox(height: 8),
+                      const _GoalCaption(),
+                      const SizedBox(height: 14),
+                    ],
+                    StudyPanel(timer: study, onStart: onStudy),
+                  ],
+                ),
               ),
             ),
           ),
           const Divider(color: HaloColors.glassLine, height: 25),
-          SemesterCard(now: DateTime.now(), graduation: graduation),
-          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: SemesterCard(now: DateTime.now(), graduation: graduation),
+          ),
+          const SizedBox(height: 6),
           const SizedBox(height: 12),
           _NewTaskButton(onPressed: onNewTask),
         ],
       ),
     );
   }
-}
-
-/// Turns study mode on, and shows its timer while it is.
-class _StudyButton extends StatelessWidget {
-  const _StudyButton({required this.timer, required this.onPressed});
-  final StudyTimer timer;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: timer,
-    builder: (context, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextButton(
-          key: const ValueKey('study'),
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            foregroundColor: timer.open ? HaloColors.text : HaloColors.muted,
-          ),
-          onPressed: onPressed,
-          child: Row(
-            children: [
-              const Icon(Icons.timer_outlined, size: 18),
-              const SizedBox(width: 10),
-              const Expanded(child: Text('Study')),
-              Icon(
-                timer.open ? Icons.expand_less : Icons.expand_more,
-                size: 18,
-              ),
-            ],
-          ),
-        ),
-        if (timer.open)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: StudyPanel(timer: timer),
-          ),
-      ],
-    ),
-  );
 }
 
 /// Today's completed tasks as a ring that fills towards the daily goal.

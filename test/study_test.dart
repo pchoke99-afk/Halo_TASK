@@ -8,22 +8,13 @@ import 'package:sync_task_app/study_panel.dart';
 void main() {
   test('Counts down to the end of the semester, then to the next one', () {
     final fall = semesterCountdown(DateTime(2026, 10, 12, 23, 59));
-    expect(fall.title, '71 days left');
-    expect(fall.detail, 'Fall 2026, classes end in 59 days');
+    expect((fall.title, fall.detail), ('71 days', 'left in Fall 2026'));
+    expect(fall.note, 'Classes end in 59 days');
     expect(fall.progress, closeTo(41 / 112, .001));
-    expect(
-      semesterCountdown(DateTime(2026, 12, 11)).detail,
-      'Fall 2026, finals',
-    );
-    expect(
-      semesterCountdown(DateTime(2026, 12, 22)).title,
-      'Last day of Fall 2026',
-    );
-    expect(
-      semesterCountdown(DateTime(2026, 12, 26)).title,
-      '24 days to Spring 2027',
-    );
-    expect(semesterCountdown(DateTime(2030)).title, 'Rutgers calendar');
+    expect(semesterCountdown(DateTime(2026, 12, 11)).note, 'Classes are over');
+    expect(semesterCountdown(DateTime(2026, 12, 22)).title, 'Last day');
+    expect(semesterCountdown(DateTime(2026, 12, 26)).title, '24 days');
+    expect(semesterCountdown(DateTime(2030)).title, 'Rutgers');
     expect(graduationCountdown(null, DateTime(2026)), isNull);
     expect(
       graduationCountdown(DateTime(2027, 3, 15), DateTime(2027, 3, 13)),
@@ -83,7 +74,10 @@ void main() {
       MaterialApp(
         theme: appTheme,
         home: Scaffold(
-          body: SizedBox(width: 208, child: StudyPanel(timer: timer)),
+          body: SizedBox(
+            width: 208,
+            child: StudyPanel(timer: timer, onStart: timer.start),
+          ),
         ),
       ),
     );

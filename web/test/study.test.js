@@ -6,13 +6,14 @@ import { graduationCountdown, semesterCountdown } from "../src/semester.js";
 test("Counts down to the end of the semester, then to the next one", () => {
   const on = (month, day, year = 2026) =>
     semesterCountdown(new Date(year, month - 1, day, 23, 59));
-  assert.equal(on(10, 12).title, "71 days left");
-  assert.equal(on(10, 12).detail, "Fall 2026, classes end in 59 days");
+  assert.equal(on(10, 12).title, "71 days");
+  assert.equal(on(10, 12).note, "Classes end in 59 days");
   assert.equal(on(10, 12).progress, 41 / 112);
-  assert.equal(on(12, 11).detail, "Fall 2026, finals");
-  assert.equal(on(12, 22).title, "Last day of Fall 2026");
-  assert.equal(on(12, 26).title, "24 days to Spring 2027");
-  assert.equal(on(1, 1, 2030).title, "Rutgers calendar");
+  assert.equal(on(12, 11).note, "Classes are over");
+  assert.equal(on(12, 22).title, "Last day");
+  assert.equal(on(12, 26).title, "24 days");
+  assert.equal(on(12, 26).detail, "until Spring 2027");
+  assert.equal(on(1, 1, 2030).title, "Rutgers");
   assert.equal(graduationCountdown("", new Date()), "");
   assert.equal(
     graduationCountdown("2027-03-15", new Date(2027, 2, 13)),
@@ -54,8 +55,7 @@ test("Study timer runs by the clock, survives a reload and moves to the break", 
     [false, true, "10:00"],
   );
   again.start();
-  again.toggleOpen();
-  again.toggleOpen();
+  again.reset();
   assert.equal(again.running, false);
   assert.equal(open({ focus: "x", endsAt: "y", left: -1 }).label, "25:00");
 });

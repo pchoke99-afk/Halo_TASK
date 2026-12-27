@@ -381,10 +381,8 @@ function chime() {
   tone.stop(sound.currentTime + 1.2);
 }
 function renderStudy() {
-  $("#study").hidden = !study.open;
-  for (const toggle of document.querySelectorAll("[data-study]"))
-    toggle.setAttribute("aria-expanded", String(study.open));
   $("#study").classList.toggle("resting", study.resting);
+  $("#study").classList.toggle("fresh", study.fresh);
   $("#study-phase").textContent = study.resting ? "Break" : "Focus";
   $("#study-time").textContent = study.label;
   $("#study-start").textContent = study.running
@@ -404,9 +402,10 @@ function renderStudy() {
 }
 function renderSemester() {
   const now = new Date();
-  const { title, detail, progress } = semesterCountdown(now);
+  const { title, detail, note, progress } = semesterCountdown(now);
   $("#semester-title").textContent = title;
   $("#semester-detail").textContent = detail;
+  $("#semester-note").textContent = note;
   $("#semester-progress").hidden = !progress;
   $("#semester-progress").value = progress;
   $("#graduation-left").textContent = graduationCountdown(
@@ -1341,8 +1340,11 @@ $("#logout").addEventListener("click", async () => {
   logout();
 });
 $("#sync").addEventListener("click", syncTasks);
-for (const toggle of document.querySelectorAll("[data-study]"))
-  toggle.addEventListener("click", () => study.toggleOpen());
+// Phones keep the lengths behind this button.
+$("#study-edit").addEventListener("click", () => {
+  const editing = $("#study").classList.toggle("editing");
+  $("#study-edit").setAttribute("aria-expanded", String(editing));
+});
 $("#study-start").addEventListener("click", () => {
   if (study.running) return study.pause();
   // Browsers allow sound only after a tap.
