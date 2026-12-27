@@ -206,6 +206,7 @@ class _TaskEditorState extends State<TaskEditor> {
       ? ''
       : widget.task!.repeat;
   bool _customRepeat = false;
+  int _reminderAsked = 0;
   final _every = TextEditingController();
   late DateTime? _due = DateTime.tryParse(widget.task?.dueAt ?? '')?.toLocal();
   final _added = <TaskFile>[];
@@ -339,124 +340,47 @@ class _TaskEditorState extends State<TaskEditor> {
           onFiles: (files) => setState(() => _addFiles(files)),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
                           widget.task == null ? 'New task' : 'Edit task',
                           style: Theme.of(context).dialogTheme.titleTextStyle,
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Close',
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _title,
-                    autofocus: widget.task == null,
-                    maxLength: 200,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _save(),
-                    style: const TextStyle(fontSize: 16),
-                    decoration: const InputDecoration(
-                      hintText: 'Task name',
-                      counterText: '',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _notes,
-                    minLines: 3,
-                    maxLines: 8,
-                    maxLength: 4000,
-                    decoration: const InputDecoration(
-                      hintText: 'Notes',
-                      counterText: '',
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  if (widget.ready) ...[
-                    ..._attachments(),
-                    const SizedBox(height: 16),
-                  ],
-                  ..._reminderFields(now),
-                  if (!widget.ready) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Reminds you on this computer only. Your other devices and file attachments need the server update.',
-                      style: TextStyle(color: HaloColors.muted, fontSize: 13),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  const _FieldLabel('Priority'),
-                  SegmentedButton<TaskPriority>(
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      foregroundColor: HaloColors.muted,
-                      selectedForegroundColor: HaloColors.text,
-                      selectedBackgroundColor: HaloColors.raised,
-                    ),
-                    segments: const [
-                      ButtonSegment(
-                        value: TaskPriority.low,
-                        label: Text('Low'),
-                      ),
-                      ButtonSegment(
-                        value: TaskPriority.normal,
-                        label: Text('Normal'),
-                      ),
-                      ButtonSegment(
-                        value: TaskPriority.high,
-                        label: Text('High'),
-                      ),
-                    ],
-                    selected: {_priority},
-                    onSelectionChanged: (value) =>
-                        setState(() => _priority = value.single),
-                  ),
-                  if (_scheduling) ..._schedulingFields(now),
-                  if (_error != null) ...[
-                    const SizedBox(height: 14),
-                    Text(
-                      _error!,
-                      style: const TextStyle(color: HaloColors.late),
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      if (widget.task != null)
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            foregroundColor: HaloColors.late,
+                        const SizedBox(height: 14),
+                        _content(),
+                        const SizedBox(height: 18),
+                        ..._reminderFields(now),
+                        if (!widget.ready)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              'Reminds you on this computer only. Your other devices and file attachments need the server update.',
+                              style: TextStyle(
+                                color: HaloColors.muted,
+                                fontSize: 13,
+                              ),
+                            ),
                           ),
-                          onPressed: () => _save(delete: true),
-                          child: const Text('Delete'),
+                        _FieldRow(
+                          icon: Icons.flag_outlined,
+                          label: 'Priority',
+                          child: _priorityPicker(),
                         ),
-                      const Spacer(),
-                      OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('Cancel'),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(onPressed: _save, child: const Text('Save')),
-                    ],
+                        if (_scheduling) ..._schedulingFields(now),
+                      ],
+                    ),
                   ),
-                ],
-              ),
+                ),
+                _footer(),
+              ],
             ),
           ),
         ),
@@ -464,10 +388,150 @@ class _TaskEditorState extends State<TaskEditor> {
     );
   }
 
+  /// The name, notes and files in one box, with the ways to add an image.
+  Widget _content() {
+    const plain = InputDecoration(
+      filled: false,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      contentPadding: EdgeInsets.zero,
+      counterText: '',
+    );
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0x990A0B0F),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: HaloColors.lineStrong),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _title,
+            autofocus: widget.task == null,
+            maxLength: 200,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _save(),
+            contextMenuBuilder: _contextMenu,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            decoration: plain.copyWith(hintText: 'Task name'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _notes,
+            minLines: 3,
+            maxLines: 8,
+            maxLength: 4000,
+            contextMenuBuilder: _contextMenu,
+            decoration: plain.copyWith(hintText: 'Notes'),
+          ),
+          if (widget.ready) ..._attachments(),
+        ],
+      ),
+    );
+  }
+
+  /// The usual menu, with a Paste that also takes images.
+  Widget _contextMenu(BuildContext context, EditableTextState field) {
+    final items = [
+      for (final item in field.contextMenuButtonItems)
+        if (item.type != ContextMenuButtonType.paste) item,
+    ];
+    final copy = items.indexWhere(
+      (item) => item.type == ContextMenuButtonType.copy,
+    );
+    items.insert(
+      copy + 1,
+      ContextMenuButtonItem(
+        type: ContextMenuButtonType.paste,
+        onPressed: () async {
+          field.hideToolbar();
+          final files = await widget.readClipboard();
+          if (!mounted) return;
+          if (files.isEmpty) {
+            await field.pasteText(SelectionChangedCause.toolbar);
+          } else {
+            setState(() => _addFiles(files));
+          }
+        },
+      ),
+    );
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: field.contextMenuAnchors,
+      buttonItems: items,
+    );
+  }
+
+  Future<void> _pasteImage() async {
+    final files = await widget.readClipboard();
+    if (!mounted) return;
+    setState(() {
+      _addFiles(files);
+      if (files.isEmpty) _error = 'Copy an image or screenshot first.';
+    });
+  }
+
+  Widget _priorityPicker() => SegmentedButton<TaskPriority>(
+    showSelectedIcon: false,
+    style: SegmentedButton.styleFrom(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      foregroundColor: HaloColors.muted,
+      selectedForegroundColor: HaloColors.text,
+      selectedBackgroundColor: const Color(0xFF2A2F3B),
+    ),
+    segments: const [
+      ButtonSegment(value: TaskPriority.low, label: Text('Low')),
+      ButtonSegment(value: TaskPriority.normal, label: Text('Normal')),
+      ButtonSegment(value: TaskPriority.high, label: Text('High')),
+    ],
+    selected: {_priority},
+    onSelectionChanged: (value) => setState(() => _priority = value.single),
+  );
+
+  /// Stays in view while the rest scrolls.
+  Widget _footer() => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              _error!,
+              style: const TextStyle(color: HaloColors.late),
+            ),
+          ),
+        Row(
+          children: [
+            if (widget.task != null)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: HaloColors.late),
+                onPressed: () => _save(delete: true),
+                child: const Text('Delete'),
+              ),
+            const Spacer(),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: _save,
+              child: Text(widget.task == null ? 'Add task' : 'Save'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
   List<Widget> _attachments() => [
     if (_files.isNotEmpty)
       Padding(
-        padding: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.only(top: 12),
         child: Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -511,92 +575,92 @@ class _TaskEditorState extends State<TaskEditor> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      file.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: HaloColors.muted,
+                    // A picture speaks for itself; other files need their name.
+                    if (!file.isImage)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(
+                          file.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: HaloColors.muted,
+                          ),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
           ],
         ),
       ),
+    const SizedBox(height: 12),
     Wrap(
-      spacing: 10,
-      runSpacing: 6,
-      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
       children: [
-        OutlinedButton.icon(
-          onPressed: _pickFiles,
-          icon: const Icon(Icons.attach_file, size: 17),
-          label: const Text('Add screenshot or file'),
-        ),
-        const Text(
-          'or paste, or drop it here',
-          style: TextStyle(color: HaloColors.muted, fontSize: 13),
-        ),
-      ],
-    ),
-  ];
-
-  List<Widget> _reminderFields(DateTime now) => [
-    const _FieldLabel('Remind me'),
-    Row(
-      children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft),
-            onPressed: () async {
-              final date = await _pickDate(_reminder);
-              if (date != null) setState(() => _setReminder(date));
-            },
-            icon: const Icon(Icons.notifications_none, size: 17),
-            label: Text(
-              _reminder == null
-                  ? 'Choose a date and time'
-                  : formatReminder(_reminder!, now),
-            ),
-          ),
-        ),
-        if (_reminder != null)
-          IconButton(
-            tooltip: 'Clear reminder',
-            icon: const Icon(Icons.close),
-            onPressed: () => setState(() => _setReminder(null)),
-          ),
-      ],
-    ),
-    const SizedBox(height: 8),
-    Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final preset in reminderPresets(now))
-          TextButton(
+        for (final (icon, label, action) in [
+          (Icons.content_paste, 'Paste image', _pasteImage),
+          (Icons.attach_file, 'Add file', _pickFiles),
+        ])
+          TextButton.icon(
             style: TextButton.styleFrom(
               backgroundColor: HaloColors.raised,
               foregroundColor: HaloColors.text,
-              minimumSize: const Size(0, 32),
-              textStyle: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(fontSize: 13, fontWeight: FontWeight.w500),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
-            onPressed: () => setState(() => _setReminder(preset.date)),
-            child: Text(preset.label),
+            onPressed: action,
+            icon: Icon(icon, size: 16),
+            label: Text(label),
           ),
       ],
     ),
-    if (widget.canRepeat) ..._repeatFields(now),
   ];
 
-  /// The chosen reminder, or a likely one to base the repeat choices on.
-  DateTime _reminderOr(DateTime now) =>
-      _reminder ?? DateTime(now.year, now.month, now.day + 1, 9);
+  List<Widget> _reminderFields(DateTime now) {
+    final presets = reminderPresets(now);
+    return [
+      _FieldRow(
+        icon: Icons.notifications_none,
+        label: 'Reminder',
+        child: DropdownButtonFormField<int>(
+          key: ValueKey('reminder $_reminder $_reminderAsked'),
+          initialValue: _reminder == null ? -1 : -2,
+          isExpanded: true,
+          items: [
+            const DropdownMenuItem(value: -1, child: Text('No reminder')),
+            if (_reminder != null)
+              DropdownMenuItem(
+                value: -2,
+                child: Text(formatReminder(_reminder!, now)),
+              ),
+            for (final (index, preset) in presets.indexed)
+              DropdownMenuItem(value: index, child: Text(preset.label)),
+            const DropdownMenuItem(
+              value: -3,
+              child: Text('Pick a date and time…'),
+            ),
+          ],
+          onChanged: (value) async {
+            if (value == -2) return;
+            final date = switch (value!) {
+              -1 => null,
+              -3 => await _pickDate(_reminder) ?? _reminder,
+              final index => presets[index].date,
+            };
+            if (!mounted) return;
+            setState(() {
+              // Shows the real answer again after a cancelled date picker.
+              _reminderAsked++;
+              _setReminder(date);
+            });
+          },
+        ),
+      ),
+      if (widget.canRepeat && _reminder != null) ..._repeatFields(_reminder!),
+    ];
+  }
 
   void _setReminder(DateTime? date) {
     _reminder = date;
@@ -604,41 +668,48 @@ class _TaskEditorState extends State<TaskEditor> {
     if (_repeat.isEmpty) _customRepeat = false;
   }
 
-  List<Widget> _repeatFields(DateTime now) {
+  List<Widget> _repeatFields(DateTime date) {
     const custom = 'custom';
-    final date = _reminderOr(now);
     final choices = repeatChoices(date);
     if (!choices.any((choice) => choice.rule == _repeat)) {
       choices.add((rule: _repeat, label: formatRepeat(_repeat)));
     }
     return [
-      const SizedBox(height: 12),
-      const _FieldLabel('Repeat'),
-      DropdownButtonFormField<String>(
-        key: ValueKey('repeat $date $_repeat $_customRepeat'),
-        initialValue: _customRepeat ? custom : _repeat,
-        isExpanded: true,
-        items: [
-          for (final choice in choices)
-            DropdownMenuItem(value: choice.rule, child: Text(choice.label)),
-          const DropdownMenuItem(value: custom, child: Text('Custom…')),
-        ],
-        onChanged: (value) => setState(() {
-          _customRepeat = value == custom;
-          if (!_customRepeat) {
-            _repeat = value!;
-          } else if (_repeat.isEmpty) {
-            _repeat = '1w:${date.weekday}';
-          }
-          // Repeating needs a first date.
-          if (_repeat.isNotEmpty) _reminder ??= date;
-          if (_customRepeat) {
-            final rule = parseRepeat(_repeat)!;
-            _every.text = '${_isYearly(rule) ? rule.every ~/ 12 : rule.every}';
-          }
-        }),
+      _FieldRow(
+        icon: Icons.repeat,
+        label: 'Repeat',
+        child: DropdownButtonFormField<String>(
+          key: ValueKey('repeat $date $_repeat $_customRepeat'),
+          initialValue: _customRepeat ? custom : _repeat,
+          isExpanded: true,
+          items: [
+            for (final choice in choices)
+              DropdownMenuItem(value: choice.rule, child: Text(choice.label)),
+            const DropdownMenuItem(value: custom, child: Text('Custom…')),
+          ],
+          onChanged: (value) => setState(() {
+            _customRepeat = value == custom;
+            if (!_customRepeat) {
+              _repeat = value!;
+            } else if (_repeat.isEmpty) {
+              _repeat = '1w:${date.weekday}';
+            }
+            if (_customRepeat) {
+              final rule = parseRepeat(_repeat)!;
+              _every.text =
+                  '${_isYearly(rule) ? rule.every ~/ 12 : rule.every}';
+            }
+          }),
+        ),
       ),
-      if (_customRepeat) ..._customRepeatFields(date),
+      if (_customRepeat)
+        Padding(
+          padding: const EdgeInsets.only(left: _FieldRow.indent, bottom: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _customRepeatFields(date),
+          ),
+        ),
     ];
   }
 
@@ -665,7 +736,6 @@ class _TaskEditorState extends State<TaskEditor> {
     }
 
     return [
-      const SizedBox(height: 10),
       Row(
         children: [
           const Text('Every'),
@@ -700,14 +770,14 @@ class _TaskEditorState extends State<TaskEditor> {
       if (unit == 'w') ...[
         const SizedBox(height: 10),
         Wrap(
-          spacing: 6,
+          spacing: 4,
           runSpacing: 6,
           children: [
             for (final (index, name) in repeatDays.indexed)
               FilterChip(
                 label: Text(name),
                 labelPadding: EdgeInsets.zero,
-                padding: const EdgeInsets.symmetric(horizontal: 11),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 showCheckmark: false,
                 selected: rule.days.contains(index + 1),
                 onSelected: (on) => change('w', {
@@ -762,14 +832,45 @@ class _TaskEditorState extends State<TaskEditor> {
   ];
 }
 
-class _FieldLabel extends StatelessWidget {
-  const _FieldLabel(this.text);
-  final String text;
+/// One setting: what it is on the left, its value on the right.
+class _FieldRow extends StatelessWidget {
+  const _FieldRow({
+    required this.icon,
+    required this.label,
+    required this.child,
+  });
+
+  static const indent = 106.0;
+
+  final IconData icon;
+  final String label;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      children: [
+        SizedBox(
+          width: indent,
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: HaloColors.muted),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: child),
+      ],
+    ),
   );
 }
 

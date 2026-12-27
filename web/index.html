@@ -76,6 +76,10 @@
           d="M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"
         />
       </symbol>
+      <symbol id="i-paste" viewBox="0 0 24 24">
+        <rect x="5" y="4.5" width="14" height="16" rx="2" />
+        <path d="M9 4.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 4.5V7H9z" />
+      </symbol>
       <symbol id="i-clip" viewBox="0 0 24 24">
         <path
           d="m20 11.5-8 8a5 5 0 0 1-7-7l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8L10 17a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4"
@@ -330,54 +334,61 @@
 
     <dialog id="task-dialog" class="modal task-editor">
       <form id="task-form">
-        <div class="dialog-heading">
-          <h2 id="task-dialog-title">New task</h2>
-          <button
-            type="button"
-            class="icon-button"
-            data-close="task-dialog"
-            aria-label="Close"
-          >
-            <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
-          </button>
-        </div>
+        <h2 id="task-dialog-title">New task</h2>
         <input id="task-id" type="hidden" />
-        <label
-          ><span class="sr-only">Title</span
-          ><input
+        <div class="task-content">
+          <input
             id="task-title"
-            class="title-input"
             maxlength="200"
             placeholder="Task name"
-            autocomplete="off" /></label
-        ><label
-          ><span class="sr-only">Notes</span
-          ><textarea
+            aria-label="Task name"
+            autocomplete="off"
+          />
+          <textarea
             id="task-description"
             rows="3"
             maxlength="4000"
             placeholder="Notes"
+            aria-label="Notes"
           ></textarea>
-        </label>
-        <section id="task-files" class="field">
-          <div id="file-list" class="file-list"></div>
-          <button id="add-files" type="button" class="secondary">
-            <svg class="icon" aria-hidden="true"><use href="#i-clip" /></svg>Add
-            screenshot or file</button
-          ><input id="file-input" type="file" multiple hidden />
-          <span class="hint paste-hint">or paste, or drop it here</span>
-        </section>
-        <section id="task-reminder" class="field">
-          <label for="task-remind">Remind me</label>
-          <div class="remind-row">
-            <input id="task-remind" type="datetime-local" />
-            <button id="clear-remind" type="button" class="secondary">
-              Clear
-            </button>
+          <div id="task-files">
+            <div id="file-list" class="file-list"></div>
+            <div class="add-row">
+              <button id="paste-image" type="button">
+                <svg class="icon" aria-hidden="true">
+                  <use href="#i-paste" /></svg
+                >Paste image
+              </button>
+              <button id="add-files" type="button">
+                <svg class="icon" aria-hidden="true">
+                  <use href="#i-clip" /></svg
+                >Add file
+              </button>
+              <input id="file-input" type="file" multiple hidden />
+            </div>
           </div>
-          <div id="remind-presets" class="presets"></div>
-          <div class="repeat">
-            <label for="task-repeat">Repeat</label>
+        </div>
+        <div class="setting" data-reminder>
+          <label for="remind-choice"
+            ><svg class="icon" aria-hidden="true"><use href="#i-bell" /></svg
+            >Reminder</label
+          >
+          <div>
+            <select id="remind-choice"></select>
+            <input
+              id="task-remind"
+              type="datetime-local"
+              aria-label="Reminder date and time"
+              hidden
+            />
+          </div>
+        </div>
+        <div id="repeat-row" class="setting" data-reminder>
+          <label for="task-repeat"
+            ><svg class="icon" aria-hidden="true"><use href="#i-repeat" /></svg
+            >Repeat</label
+          >
+          <div>
             <select id="task-repeat"></select>
             <div id="repeat-custom" class="repeat-custom" hidden>
               <span>Every</span>
@@ -420,13 +431,16 @@
               </div>
             </div>
           </div>
-        </section>
+        </div>
         <p id="upgrade-note" class="hint" hidden>
           Attachments and reminders appear here once your server has the latest
           update.
         </p>
-        <fieldset class="field">
-          <legend>Priority</legend>
+        <div class="setting" role="radiogroup" aria-label="Priority">
+          <span
+            ><svg class="icon" aria-hidden="true"><use href="#i-flag" /></svg
+            >Priority</span
+          >
           <div class="segments">
             <label><input type="radio" name="priority" value="low" />Low</label
             ><label
@@ -440,13 +454,15 @@
               ><input type="radio" name="priority" value="high" />High</label
             >
           </div>
-        </fieldset>
-        <p id="task-form-error" class="error" role="alert"></p>
+        </div>
         <div class="dialog-actions">
-          <button id="delete-task" type="button" class="danger">Delete</button>
+          <p id="task-form-error" class="error" role="alert"></p>
+          <button id="delete-task" type="button" class="danger">
+            Delete
+          </button>
           <button type="button" class="secondary" data-close="task-dialog">
             Cancel</button
-          ><button type="submit" class="primary">Save</button>
+          ><button id="save-task" type="submit" class="primary">Save</button>
         </div>
       </form>
     </dialog>

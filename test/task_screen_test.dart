@@ -1,3 +1,7 @@
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -210,8 +214,8 @@ void main() {
     );
     await paste(tester);
     expect(find.byType(FileThumbnail), findsOneWidget);
-    await tester.ensureVisible(find.text('Save'));
-    await tester.tap(find.text('Save'));
+    await tester.ensureVisible(find.text('Add task'));
+    await tester.tap(find.text('Add task'));
     await tester.pumpAndSettle();
     expect(edit!.title, 'Screenshot 1');
     expect(edit!.added.single.name, 'Screenshot 1.png');
@@ -230,16 +234,65 @@ void main() {
     );
     TaskEdit? edit;
     await pumpEditor(tester, () async => [], (value) => edit = value);
-    await tester.ensureVisible(find.text('Save'));
-    await tester.tap(find.text('Save'));
+    await tester.ensureVisible(find.text('Add task'));
+    await tester.tap(find.text('Add task'));
     await tester.pumpAndSettle();
     expect(find.text('Give the task a name.'), findsOneWidget);
     await tester.tap(find.byType(TextField).first);
     await paste(tester);
-    await tester.ensureVisible(find.text('Save'));
-    await tester.tap(find.text('Save'));
+    await tester.ensureVisible(find.text('Add task'));
+    await tester.tap(find.text('Add task'));
     await tester.pumpAndSettle();
     expect(edit!.title, 'Buy milk');
+  });
+
+  testWidgets('The button and the right-click menu paste images too', (
+    tester,
+  ) async {
+    var copied = <NewFile>[];
+    await pumpEditor(tester, () async => copied, (_) {});
+    await tester.tap(find.text('Paste image'));
+    await tester.pumpAndSettle();
+    expect(find.text('Copy an image or screenshot first.'), findsOneWidget);
+
+    copied = [(name: 'Screenshot 1.png', bytes: pixel)];
+    await tester.tap(find.text('Paste image'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FileThumbnail), findsOneWidget);
+    expect(find.text('Copy an image or screenshot first.'), findsNothing);
+
+    await tester.tap(
+      find.byType(TextField).last,
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FileThumbnail), findsNWidgets(2));
+  }, variant: TargetPlatformVariant.desktop());
+
+  testWidgets('A reminder is one choice, and Repeat follows it', (
+    tester,
+  ) async {
+    TaskEdit? edit;
+    await pumpEditor(tester, () async => [], (value) => edit = value);
+    await tester.enterText(find.byType(TextField).first, 'Call home');
+    await tester.tap(find.text('No reminder'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tomorrow morning').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Tomorrow 9:00 AM'), findsOneWidget);
+    await tester.tap(find.text('Tomorrow 9:00 AM'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pick a date and time…').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Tomorrow 9:00 AM'), findsOneWidget);
+    await tester.tap(find.text('Add task'));
+    await tester.pumpAndSettle();
+    expect(DateTime.parse(edit!.remindAt).toLocal().hour, 9);
   });
 
   testWidgets('Oversized files are refused with a reason', (tester) async {

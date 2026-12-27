@@ -933,29 +933,96 @@ dialog::backdrop {
   color: var(--muted);
 }
 .task-editor form {
-  display: grid;
-  gap: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
-.task-editor .dialog-actions {
-  margin-top: 4px;
+.task-editor h2 {
+  margin-bottom: 2px;
 }
-.task-editor .title-input:not([type="checkbox"], [type="radio"]) {
-  margin: 0;
-  font-size: 16px;
-  min-height: 42px;
+/* The name, notes and files share one box. */
+.task-content {
+  padding: 12px 14px 14px;
+  margin-bottom: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: #0a0b0f99;
 }
-.field {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
+.task-content > :is(input, textarea):not([type="checkbox"], [type="radio"]) {
+  padding: 4px 0;
   border: 0;
+  outline: 0;
+  background: none;
 }
-legend {
-  padding: 0 0 6px;
-  font-weight: 550;
+.task-content:has(> :is(input, textarea):focus) {
+  border-color: var(--accent);
 }
-.paste-hint {
-  margin-left: 6px;
+#task-title:not([type="checkbox"], [type="radio"]) {
+  font-size: 17px !important;
+  font-weight: 600;
+}
+.add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.add-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  background: var(--raised);
+}
+.add-row button[hidden] {
+  display: none;
+}
+.add-row .icon {
+  width: 16px;
+  height: 16px;
+}
+/* One setting: what it is on the left, its value on the right. */
+.setting {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: start;
+}
+.setting[hidden] {
+  display: none;
+}
+.setting > :first-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  font-weight: 500;
+}
+.setting > :first-child .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+#task-remind {
+  margin-top: 8px;
+}
+#task-remind[hidden] {
+  display: none;
+}
+/* Stays in view while the rest scrolls. */
+.task-editor .dialog-actions {
+  position: sticky;
+  bottom: -20px;
+  flex-wrap: wrap;
+  margin: 0 -20px -20px;
+  padding: 12px 20px 20px;
+  background: var(--panel);
+}
+#task-form-error {
+  width: 100%;
+  margin: 0;
+}
+#task-form-error:empty {
+  display: none;
 }
 .file-list {
   display: flex;
@@ -963,7 +1030,7 @@ legend {
   gap: 8px;
 }
 .file-list:not(:empty) {
-  margin-bottom: 8px;
+  margin-top: 8px;
 }
 .file {
   position: relative;
@@ -1000,26 +1067,8 @@ legend {
   width: 13px;
   height: 13px;
 }
-.remind-row {
-  display: flex;
-  gap: 8px;
-  margin-top: 6px;
-}
-.remind-row input {
-  min-width: 0;
-}
-.repeat {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 8px 10px;
-  margin-top: 10px;
-}
-.repeat label {
-  margin: 0;
-}
 .repeat-custom {
-  grid-column: 1 / -1;
+  margin-top: 8px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1068,19 +1117,6 @@ legend {
 .day-picks label:has(:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-.presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-.presets button {
-  min-height: 30px;
-  padding: 0 10px;
-  background: var(--raised);
-  font-size: 13px;
-  font-weight: 500;
 }
 .segments {
   display: flex;
@@ -1589,9 +1625,18 @@ legend {
     bottom: calc(var(--bottom) + 60px);
     width: max-content;
   }
-  .paste-hint,
   .composer-actions .hint {
     display: none;
+  }
+  .setting {
+    grid-template-columns: 98px minmax(0, 1fr);
+  }
+  /* Uses the full width, so the seven days fit. */
+  .repeat-custom {
+    margin-left: -98px;
+  }
+  .add-row button {
+    padding: 0 10px;
   }
   /* Stops iPhone zooming in when a field is focused. */
   input,

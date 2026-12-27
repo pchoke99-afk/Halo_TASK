@@ -904,6 +904,28 @@ function addFiles(sources) {
   }
   renderEditorFiles();
 }
+async function pasteImage() {
+  const { editor } = state;
+  try {
+    const images = [];
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find((name) => name.startsWith("image/"));
+      if (!type) continue;
+      const extension = type.slice(6).replace(/\W.*/, "");
+      images.push(
+        new File([await item.getType(type)], `image.${extension}`, { type }),
+      );
+    }
+    // The task may have been closed while the device asked for permission.
+    if (state.editor !== editor || !$("#task-dialog").open) return;
+    addFiles(images);
+    if (!images.length)
+      $("#task-form-error").textContent = "Copy an image or screenshot first.";
+  } catch {
+    $("#task-form-error").textContent =
+      "Nothing was pasted. Copy an image, then allow pasting when asked.";
+  }
+}
 function renderEditorFiles() {
   $("#file-list").replaceChildren(
     ...editorFiles().map((file) => {
@@ -921,7 +943,10 @@ function renderEditorFiles() {
       );
       remove.append(icon("close"));
       remove.setAttribute("aria-label", `Remove ${file.name}`);
-      node.append(thumbnail(file), element("span", "", file.name), remove);
+      node.append(thumbnail(file));
+      // A picture speaks for itself; other files need their name.
+      if (!isImage(file)) node.append(element("span", "", file.name));
+      node.append(remove);
       return node;
     }),
   );
@@ -964,9 +989,30 @@ function renderRepeat(custom = false) {
     box.checked = (rule.days ?? [weekday(date)]).includes(Number(box.value));
 }
 /** Repeating needs a first date, so choosing it fills one in. */
-function needReminder() {
-  if (!$("#task-remind").value)
-    $("#task-remind").value = localInputValue(reminderDate());
+/** The year is only worth its space when it is not the coming one. */
+function shortReminder(date, now) {
+  const text = formatReminder(date, now);
+  return date > now && date - now < 300 * 86400000
+    ? text.replace(`, ${date.getFullYear()}`, "")
+    : text;
+}
+/** Shows the answer in words; [picking] adds the exact date and time. */
+function renderReminder(picking = false) {
+  const now = new Date();
+  const { value } = $("#task-remind");
+  $("#remind-choice").replaceChildren(
+    new Option("No reminder", ""),
+    ...(value && !picking
+      ? [new Option(shortReminder(new Date(value), now), "set")]
+      : []),
+    ...reminderPresets(now).map(
+      ({ label, date }) => new Option(label, localInputValue(date)),
+    ),
+    new Option("Pick a date and time…", "pick"),
+  );
+  $("#remind-choice").value = picking ? "pick" : value ? "set" : "";
+  $("#task-remind").hidden = !picking;
+  $("#repeat-row").hidden = !value || !state.files.ready;
 }
 function reminderChanged() {
   const { editor } = state;
@@ -974,6 +1020,7 @@ function reminderChanged() {
     ? rebaseRepeat(editor.repeat, reminderDate())
     : "";
   renderRepeat(!$("#repeat-custom").hidden && editor.repeat !== "");
+  renderReminder(!$("#task-remind").hidden && $("#task-remind").value !== "");
 }
 function customRepeatChanged() {
   const every = $("#repeat-every").valueAsNumber;
@@ -1006,19 +1053,11 @@ function editTask(task, files = []) {
   $("#task-remind").value = reminder ? localInputValue(reminder) : "";
   state.editor.repeat = parseRepeat(task?.repeat) ? task.repeat : "";
   renderRepeat();
-  $("#remind-presets").replaceChildren(
-    ...reminderPresets(new Date()).map(({ label, date }) =>
-      button(
-        label,
-        () => {
-          $("#task-remind").value = localInputValue(date);
-          reminderChanged();
-        },
-        "",
-      ),
-    ),
-  );
-  $("#task-files").hidden = $("#task-reminder").hidden = !ready;
+  $("#task-files").hidden = !ready;
+  for (const row of document.querySelectorAll("[data-reminder]"))
+    row.hidden = !ready;
+  renderReminder();
+  $("#save-task").textContent = task ? "Save" : "Add task";
   $("#upgrade-note").hidden = ready;
   $("#delete-task").hidden = !task;
   $("#task-form-error").textContent = "";
@@ -1565,14 +1604,16 @@ $("#delete-task").addEventListener("click", () => {
   $("#task-dialog").close();
   if (task) deleteTask(task);
 });
-$("#clear-remind").addEventListener("click", () => {
-  $("#task-remind").value = "";
+$("#remind-choice").addEventListener("change", ({ target: { value } }) => {
+  if (value === "set") return;
+  $("#task-remind").value =
+    value === "pick" ? localInputValue(reminderDate()) : value;
+  $("#task-remind").hidden = value !== "pick";
   reminderChanged();
 });
 $("#task-remind").addEventListener("change", reminderChanged);
 $("#task-repeat").addEventListener("change", (event) => {
   const { value } = event.target;
-  if (value) needReminder();
   const custom = value === "custom";
   if (!custom) state.editor.repeat = value;
   else if (!state.editor.repeat)
@@ -1580,6 +1621,8 @@ $("#task-repeat").addEventListener("change", (event) => {
   renderRepeat(custom);
 });
 $("#repeat-custom").addEventListener("input", customRepeatChanged);
+$("#paste-image").hidden = !navigator.clipboard?.read;
+$("#paste-image").addEventListener("click", pasteImage);
 $("#add-files").addEventListener("click", () => $("#file-input").click());
 $("#file-input").addEventListener("change", (event) => {
   addFiles([...event.target.files]);
