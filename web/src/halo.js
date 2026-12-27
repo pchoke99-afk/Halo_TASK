@@ -329,7 +329,8 @@ vec3 halo(vec2 at, vec2 center, float scale, float time) {
   float pixel = 1.2 / (scale * LENS);
   float grain = hash(vec3(floor(at), 1.0));
   vec3 ray = normalize(vec3(p, -LENS));
-  vec2 source = vec2(-0.14, 0.395);
+  // The sun itself stays out of sight, above the picture.
+  vec2 source = vec2(-0.30, 1.25);
   float fall = dot(ray, MIRROR);
   vec3 color = vec3(0.020, 0.028, 0.046);
   if (fall > 0.0) {
@@ -358,12 +359,7 @@ vec3 halo(vec2 at, vec2 center, float scale, float time) {
   }
   color = ring(color, toRing(vec3(0.0, 0.0, 3.0), time), toRing(ray, time), pixel, time, true);
 
-  // The sun, rising over the far edge, with its own bloom.
-  float reach = length(p - source);
-  float clear = 1.0 - blocked(p, time);
-  color += vec3(1.0, 0.86, 0.62) * smoothstep(0.022, 0.012, reach) * 2.0 * clear;
-  color += vec3(1.0, 0.62, 0.28) * (exp(-reach * 26.0) * 0.55 + exp(-reach * 7.0) * 0.10);
-  color += shafts(p, source, grain, time);
+  color += shafts(p, source, grain, time) * 1.8;
   return grade(color, p, grain);
 }
 `;
