@@ -213,7 +213,7 @@ class SemesterCard extends StatelessWidget {
   }
 }
 
-/// A scarlet block R. Same shape as #i-rutgers in web/index.html.
+/// The Rutgers R. Same shape as in web/index.html.
 class RutgersMark extends StatelessWidget {
   const RutgersMark({super.key, required this.size});
   static const scarlet = Color(0xFFCC0033);
@@ -222,7 +222,10 @@ class RutgersMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'Rutgers',
-    child: CustomPaint(size: Size.square(size), painter: const _BlockR()),
+    child: CustomPaint(
+      size: Size(size, size * 1133 / 1280),
+      painter: const _BlockR(),
+    ),
   );
 }
 
@@ -231,33 +234,35 @@ class _BlockR extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 100, size.height / 100);
+    canvas.scale(size.width / 1280);
     final letter = Path()
       ..fillType = PathFillType.evenOdd
-      ..moveTo(6, 8)
-      ..lineTo(64, 8)
-      ..cubicTo(82, 8, 92, 18, 92, 34)
-      ..cubicTo(92, 46, 86, 54, 76, 58)
-      ..lineTo(86, 74)
-      ..lineTo(95, 74)
-      ..lineTo(95, 92)
-      ..lineTo(68, 92)
-      ..lineTo(50, 62)
-      ..lineTo(42, 62)
-      ..lineTo(42, 74)
-      ..lineTo(52, 74)
-      ..lineTo(52, 92)
-      ..lineTo(6, 92)
-      ..lineTo(6, 74)
-      ..lineTo(16, 74)
-      ..lineTo(16, 26)
-      ..lineTo(6, 26)
+      ..moveTo(19, 20)
+      ..lineTo(765, 20)
+      ..cubicTo(1000, 20, 1164, 150, 1164, 326)
+      ..cubicTo(1164, 450, 1085, 542, 933, 598)
+      ..lineTo(1151, 930)
+      ..lineTo(1260, 930)
+      ..lineTo(1260, 1113)
+      ..lineTo(695, 1113)
+      ..lineTo(695, 930)
+      ..lineTo(798, 930)
+      ..lineTo(612, 634)
+      ..lineTo(455, 634)
+      ..lineTo(455, 930)
+      ..lineTo(543, 930)
+      ..lineTo(543, 1113)
+      ..lineTo(19, 1113)
+      ..lineTo(19, 930)
+      ..lineTo(103, 930)
+      ..lineTo(103, 204)
+      ..lineTo(19, 204)
       ..close()
-      ..moveTo(42, 26)
-      ..lineTo(60, 26)
-      ..cubicTo(65, 26, 67, 29, 67, 34)
-      ..cubicTo(67, 41, 65, 44, 60, 44)
-      ..lineTo(42, 44)
+      ..moveTo(455, 204)
+      ..lineTo(643, 204)
+      ..cubicTo(735, 204, 804, 255, 804, 328)
+      ..cubicTo(804, 405, 735, 458, 605, 458)
+      ..lineTo(455, 458)
       ..close();
     canvas
       ..drawPath(letter, Paint()..color = RutgersMark.scarlet)
@@ -265,8 +270,8 @@ class _BlockR extends CustomPainter {
         letter,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 4
-          ..color = const Color(0xFFFFFFFF),
+          ..strokeWidth = 29
+          ..color = const Color(0xFF000000),
       );
   }
 

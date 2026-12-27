@@ -328,10 +328,10 @@ input[type="checkbox"] {
 }
 .rutgers {
   width: 52px;
-  height: 52px;
+  height: 46px;
   fill: #c03;
-  stroke: #fff;
-  stroke-width: 4;
+  stroke: #000;
+  stroke-width: 29;
 }
 .semester strong {
   display: block;
