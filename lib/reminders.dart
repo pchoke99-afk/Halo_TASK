@@ -5,6 +5,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'main.dart';
+import 'repeat.dart';
+
+typedef ScheduledReminder = ({AppTask task, DateTime at});
 
 /// Hands reminders to macOS or Windows, which deliver them even after Halo quits.
 class ReminderScheduler {
@@ -13,6 +16,9 @@ class ReminderScheduler {
 
   // macOS keeps at most 64 pending notifications for each app.
   static const _limit = 60;
+
+  /// How many times a repeating reminder still arrives if Halo stays closed.
+  static const _ahead = 8;
   static const _details = NotificationDetails(
     macOS: DarwinNotificationDetails(),
     windows: WindowsNotificationDetails(),
@@ -93,30 +99,34 @@ class ReminderScheduler {
     });
   }
 
-  Future<void> _apply(List<AppTask> wanted) async {
+  Future<void> _apply(List<ScheduledReminder> wanted) async {
     if (wanted.isEmpty && _scheduled.isEmpty && _ready != null) return;
     if (!await _initialize()) return;
-    final target = {for (final task in wanted) notificationId(task.id): task};
+    final target = {
+      for (final item in wanted)
+        notificationId('${item.task.id}@${item.at.millisecondsSinceEpoch}'):
+            item,
+    };
     for (final id in _scheduled.keys.toList()) {
-      final task = target[id];
-      if (task != null && _scheduled[id] == _signature(task)) continue;
+      final item = target[id];
+      if (item != null && _scheduled[id] == _signature(item)) continue;
       // Leave a notification that is already on screen alone.
       final passed =
           DateTime.tryParse(_scheduled[id]!.split('\n').first)
               ?.isBefore(DateTime.now()) ??
           false;
-      if (task != null || !passed) await _plugin.cancel(id: id);
+      if (item != null || !passed) await _plugin.cancel(id: id);
       _scheduled.remove(id);
     }
     for (final entry in target.entries) {
       if (_scheduled.containsKey(entry.key)) continue;
-      final date = DateTime.parse(entry.value.remindAt);
+      final (:task, at: date) = entry.value;
       if (!date.isAfter(DateTime.now())) continue;
       await _plugin.zonedSchedule(
         id: entry.key,
-        title: entry.value.title,
+        title: task.title,
         body: 'Reminder',
-        payload: entry.value.id,
+        payload: task.id,
         scheduledDate: tz.TZDateTime.from(date, tz.UTC),
         notificationDetails: _details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -159,16 +169,27 @@ class ReminderScheduler {
     );
   }
 
-  static String _signature(AppTask task) => '${task.remindAt}\n${task.title}';
+  static String _signature(ScheduledReminder item) =>
+      '${item.at.toUtc().toIso8601String()}\n${item.task.title}';
 
-  static List<AppTask> remindersToSchedule(
+  static List<ScheduledReminder> remindersToSchedule(
     Iterable<AppTask> tasks,
     DateTime now,
   ) {
-    final upcoming = tasks.where((task) {
-      final date = DateTime.tryParse(task.remindAt);
-      return !task.isCompleted && date != null && date.isAfter(now);
-    }).toList()..sort((a, b) => a.reminder!.compareTo(b.reminder!));
+    final upcoming = <ScheduledReminder>[];
+    for (final task in tasks) {
+      final first = task.reminder;
+      if (task.isCompleted || first == null) continue;
+      if (first.isAfter(now)) upcoming.add((task: task, at: first));
+      // Left undone, a repeating reminder comes back at its next time.
+      DateTime? next = first.isAfter(now) ? first : now;
+      for (var i = 0; i < _ahead; i++) {
+        next = nextRepeat(task.repeat, first, next);
+        if (next == null) break;
+        upcoming.add((task: task, at: next));
+      }
+    }
+    upcoming.sort((a, b) => a.at.compareTo(b.at));
     return upcoming.take(_limit).toList();
   }
 }

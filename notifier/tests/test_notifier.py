@@ -20,7 +20,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from pywebpush import WebPushException
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-from service import Error, Notifier, PocketBase, Store, parse_subscription, public_key
+from service import (Error, Notifier, PocketBase, Store, next_repeat, parse_subscription,
+                     public_key, zone_of)
 
 USER = 'a' * 15
 NOW = dt.datetime(2026, 12, 26, 18, tzinfo=dt.timezone.utc)
@@ -75,6 +76,46 @@ class NotifierTests(unittest.TestCase):
         self.pb.tasks[0]['remind_at'] = '2026-12-26 18:30:00.000Z'
         self.notifier.tick(NOW)
         self.assertEqual(len(self.sent), 2)
+
+    def test_repeat_rules_match_the_apps(self):
+        cases = json.loads((Path(__file__).parents[2] / 'test/repeat_cases.json').read_text())
+        for name in ('America/New_York', 'Asia/Tokyo'):
+            zone = zone_of(name)
+            at = lambda text: dt.datetime.fromisoformat(text).replace(tzinfo=zone)
+            for rule, start, after, expected in cases['next']:
+                self.assertEqual(next_repeat(rule, at(start), at(after), zone), at(expected), (rule, after))
+            for rule in cases['invalid']:
+                self.assertIsNone(next_repeat(rule, NOW, NOW, zone), rule)
+        for name in (None, '', '../etc/passwd', 'No/Where', '/etc/localtime', 'America', 5):
+            self.assertIs(zone_of(name), dt.timezone.utc, name)
+
+    def test_an_undone_repeating_reminder_returns_each_time(self):
+        day = dt.timedelta(days=1)
+        self.store.run("UPDATE devices SET zone='America/New_York'")
+        # Every two weeks, 9 AM in New York, starting before the clocks change.
+        self.pb.tasks[0].update(remind_at='2027-03-01 14:00:00.000Z', repeat='2w:1')
+        start = dt.datetime(2027, 3, 1, 14, tzinfo=dt.timezone.utc)
+        self.notifier.tick(start)
+        self.notifier.tick(start + day / 2)
+        self.notifier.tick(start + 7 * day)
+        self.assertEqual(len(self.sent), 1)
+        self.notifier.tick(start + 14 * day - dt.timedelta(hours=1, minutes=1))
+        self.assertEqual(len(self.sent), 1)
+        self.notifier.tick(start + 14 * day - dt.timedelta(hours=1))
+        self.notifier.tick(start + 14 * day)
+        self.assertEqual(len(self.sent), 2)
+        self.pb.tasks[0]['repeat'] = 'nonsense'
+        self.notifier.tick(start + 28 * day)
+        self.assertEqual(len(self.sent), 2)
+
+    def test_devices_saved_before_time_zones_are_kept(self):
+        old = Store(self.temp.name + '/old.sqlite3')
+        old.run('ALTER TABLE devices DROP COLUMN zone')
+        old.run("INSERT INTO devices VALUES('e','u','p','a','t',1,1)")
+        old.db.close()
+        new = Store(self.temp.name + '/old.sqlite3')
+        self.assertEqual(new.run('SELECT endpoint,zone FROM devices'), [('e', '')])
+        new.db.close()
 
     def test_failed_push_is_retried_but_removed_device_is_forgotten(self):
         self.failure = OSError('offline')
@@ -146,7 +187,8 @@ class Integration(unittest.TestCase):
         root, repo = Path(cls.temp.name), Path(__file__).parents[2]
         (root / 'migrations').mkdir()
         for name in ('backend/tests/fixtures/1790000000_baseline.js', 'pb_migrations/1791676800_task_scheduling.js',
-                     'pb_migrations/1798300000_reminders_and_files.js'):
+                     'pb_migrations/1798300000_reminders_and_files.js',
+                     'pb_migrations/1798500000_repeating_reminders.js'):
             shutil.copy2(repo / name, root / 'migrations')
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
@@ -201,9 +243,13 @@ class Integration(unittest.TestCase):
                 'title': f'{offset} {done}', 'user': USER, 'is_completed': done,
                 'priority': 'normal', 'remind_at': when.isoformat()}).encode(), self.tokens['alice'])
             self.assertEqual(status, 200, data)
+        self.assertEqual(self.request('POST', path, json.dumps({
+            'title': 'weekly', 'user': USER, 'is_completed': False, 'priority': 'normal', 'repeat': '1w:1',
+            'remind_at': (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)).isoformat()}).encode(),
+            self.tokens['alice'])[0], 200)
         pb, now = PocketBase(self.base), dt.datetime.now(dt.timezone.utc)
         user, token = pb.refresh(self.tokens['alice'])
-        self.assertEqual([t['title'] for t in pb.due(user, token, now)], ['-1 False'])
+        self.assertEqual([t['title'] for t in pb.due(user, token, now)], ['weekly', '-1 False'])
         bob, token = pb.refresh(self.tokens['bob'])
         self.assertEqual(pb.due(bob, token, now), [])
         with self.assertRaises(Error) as caught:

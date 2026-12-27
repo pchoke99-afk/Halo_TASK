@@ -2,7 +2,7 @@
 
 A task manager for desktop and browsers, synchronized through PocketBase. Halo helps create and update tasks using a self-hosted Ollama chatbot; changes are proposed for review and require confirmation before saving.
 
-Tasks can hold screenshots and files, and reminders arrive as notifications. Attachments, and reminders on iPhone, need a [one-time server update](docs/WEB.md#attachments-and-reminders).
+Tasks can hold screenshots and files, and reminders arrive as notifications. Reminders can repeat, such as every two weeks on Monday; finishing one moves the task on to its next time. Attachments, and reminders on iPhone, need a [one-time server update](docs/WEB.md#attachments-and-reminders).
 
 | Folder | What it is |
 | --- | --- |

@@ -47,6 +47,9 @@
           d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"
         />
       </symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24">
+        <path d="M4.5 11V9.5a3 3 0 0 1 3-3h11M15.5 3.5l3 3-3 3M19.5 13v1.5a3 3 0 0 1-3 3h-11M8.5 20.5l-3-3 3-3" />
+      </symbol>
       <symbol id="i-done" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="8.5" />
         <path d="m8.5 12.3 2.5 2.4 4.7-5" />
@@ -372,6 +375,50 @@
             </button>
           </div>
           <div id="remind-presets" class="presets"></div>
+          <div class="repeat">
+            <label for="task-repeat">Repeat</label>
+            <select id="task-repeat"></select>
+            <div id="repeat-custom" class="repeat-custom" hidden>
+              <span>Every</span>
+              <input
+                id="repeat-every"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max="99"
+                aria-label="How many"
+              />
+              <select id="repeat-unit" aria-label="Days, weeks, months or years">
+                <option value="d">days</option>
+                <option value="w">weeks</option>
+                <option value="m">months</option>
+                <option value="y">years</option>
+              </select>
+              <div id="repeat-days" class="day-picks" role="group" aria-label="On">
+                <label
+                  ><input type="checkbox" value="1" aria-label="Monday" />Mon</label
+                >
+                <label
+                  ><input type="checkbox" value="2" aria-label="Tuesday" />Tue</label
+                >
+                <label
+                  ><input type="checkbox" value="3" aria-label="Wednesday" />Wed</label
+                >
+                <label
+                  ><input type="checkbox" value="4" aria-label="Thursday" />Thu</label
+                >
+                <label
+                  ><input type="checkbox" value="5" aria-label="Friday" />Fri</label
+                >
+                <label
+                  ><input type="checkbox" value="6" aria-label="Saturday" />Sat</label
+                >
+                <label
+                  ><input type="checkbox" value="7" aria-label="Sunday" />Sun</label
+                >
+              </div>
+            </div>
+          </div>
         </section>
         <p id="upgrade-note" class="hint" hidden>
           Attachments and reminders appear here once your server has the latest

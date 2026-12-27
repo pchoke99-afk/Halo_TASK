@@ -6,6 +6,7 @@ const taskFields = [
   "is_completed",
   "completed_at",
   "remind_at",
+  "repeat",
 ];
 
 /** PocketBase writes dates with a space, which Safari does not parse. */
@@ -41,6 +42,16 @@ function changedFieldsMatch(record, fields) {
       : record[key] === value,
   );
 }
+
+/** A repeating task stays open; finishing it only moves its reminder on. */
+const finishedOn = (task, day) => {
+  const date =
+    task.is_completed || task.repeat ? parseDate(task.completed_at) : null;
+  return date !== null && localDay(date) === day;
+};
+/** Nothing left to do for this task today. */
+export const isSettled = (task, now = new Date()) =>
+  task.is_completed || finishedOn(task, localDay(now));
 
 /** Open tasks in the order they need attention, plus today's completions. */
 export function groupTasks(tasks, now = new Date()) {
@@ -99,10 +110,7 @@ export class TaskStore {
       this.completions.clear();
     }
     for (const task of tasks) {
-      if (
-        task.is_completed &&
-        localDay(new Date(task.completed_at?.replace(" ", "T"))) === day
-      ) {
+      if (finishedOn(task, day)) {
         this.completions.add(task.id);
       } else {
         this.completions.delete(task.id);
@@ -187,7 +195,7 @@ export class TaskStore {
     if (this.running)
       throw new Error("Wait for sync to finish before discarding edits.");
     for (const op of this.queue) {
-      if ("is_completed" in op.fields) this.completions.delete(op.id);
+      if ("completed_at" in op.fields) this.completions.delete(op.id);
     }
     this.queue = [];
     this.tasks = [];

@@ -87,7 +87,12 @@ export class Push {
     const { endpoint, keys } = subscription.toJSON();
     await this.api("/push/subscribe", {
       method: "POST",
-      body: { endpoint, keys },
+      body: {
+        endpoint,
+        keys,
+        // Repeating reminders keep their local time when the clocks change.
+        zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      },
     });
   }
 

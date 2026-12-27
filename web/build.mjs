@@ -13,6 +13,7 @@ for (const name of [
   "INTER-LICENSE",
   "apple-touch-icon.png",
   "icon.svg",
+  "halo-phone.webp",
   "icon-192.png",
   "icon-512.png",
   "manifest.webmanifest",
@@ -30,10 +31,15 @@ if (!html.includes(iconHref)) {
 }
 await writeFile(
   path.join(dest, "index.html"),
-  html.replace(
-    iconHref,
-    `href="data:image/png;base64,${icon.toString("base64")}"`,
-  ),
+  html
+    .replace(iconHref, `href="data:image/png;base64,${icon.toString("base64")}"`)
+    // Fetch every script at once instead of one after another.
+    .replace(
+      "</head>",
+      (await readdir(path.join(root, "src")))
+        .map((name) => `<link rel="modulepreload" href="/src/${name}" />\n`)
+        .join("") + "</head>",
+    ),
 );
 await mkdir(path.join(dest, "vendor/core"), { recursive: true });
 await mkdir(path.join(dest, "vendor/lang"), { recursive: true });

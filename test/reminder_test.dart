@@ -53,7 +53,10 @@ void main() {
       task('done', remind: DateTime(2026, 12, 30), completed: saturday),
     ];
     expect(
-      ReminderScheduler.remindersToSchedule(tasks, saturday).map((t) => t.id),
+      ReminderScheduler.remindersToSchedule(
+        tasks,
+        saturday,
+      ).map((item) => item.task.id),
       ['soon', 'later'],
     );
     final id = ReminderScheduler.notificationId('abcdefghijklmno');

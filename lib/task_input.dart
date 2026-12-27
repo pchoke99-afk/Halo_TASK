@@ -9,6 +9,7 @@ import 'package:pasteboard/pasteboard.dart';
 import 'app_theme.dart';
 import 'main.dart';
 import 'reminder_format.dart';
+import 'repeat.dart';
 import 'task_files.dart';
 
 typedef NewFile = ({String name, Uint8List bytes});
@@ -138,6 +139,7 @@ class TaskEdit {
     required this.description,
     required this.priority,
     required this.remindAt,
+    required this.repeat,
     required this.dueAt,
     required this.estimatedMinutes,
     required this.category,
@@ -150,6 +152,7 @@ class TaskEdit {
   final String description;
   final TaskPriority priority;
   final String remindAt;
+  final String repeat;
   final String dueAt;
   final int estimatedMinutes;
   final String category;
@@ -165,6 +168,7 @@ class TaskEditor extends StatefulWidget {
     this.files = const [],
     this.initialFiles = const [],
     required this.ready,
+    this.canRepeat = false,
     required this.readFile,
     required this.onOpenFile,
     this.readClipboard = clipboardFiles,
@@ -176,6 +180,9 @@ class TaskEditor extends StatefulWidget {
 
   /// Whether the server supports attachments and reminders.
   final bool ready;
+
+  /// Whether the server can store repeating reminders.
+  final bool canRepeat;
   final Future<Uint8List> Function(TaskFile file) readFile;
   final ValueChanged<TaskFile> onOpenFile;
   final Future<List<NewFile>> Function() readClipboard;
@@ -195,6 +202,11 @@ class _TaskEditorState extends State<TaskEditor> {
   late final _category = TextEditingController(text: widget.task?.category);
   late var _priority = widget.task?.priority ?? TaskPriority.normal;
   late DateTime? _reminder = widget.task?.reminder;
+  late String _repeat = parseRepeat(widget.task?.repeat ?? '') == null
+      ? ''
+      : widget.task!.repeat;
+  bool _customRepeat = false;
+  final _every = TextEditingController();
   late DateTime? _due = DateTime.tryParse(widget.task?.dueAt ?? '')?.toLocal();
   final _added = <TaskFile>[];
   final _removed = <String>{};
@@ -212,6 +224,7 @@ class _TaskEditorState extends State<TaskEditor> {
     _notes.dispose();
     _minutes.dispose();
     _category.dispose();
+    _every.dispose();
     super.dispose();
   }
 
@@ -287,14 +300,18 @@ class _TaskEditorState extends State<TaskEditor> {
     }
     // Keep the stored text when the time is unchanged, so it is not a new edit.
     final task = widget.task;
+    final reminder = _reminder == null
+        ? null
+        : alignToRepeat(_repeat, _reminder!);
     Navigator.of(context).pop(
       TaskEdit(
         title: title,
         description: _notes.text.trim(),
         priority: _priority,
-        remindAt: _reminder == task?.reminder
+        remindAt: reminder == task?.reminder
             ? task?.remindAt ?? ''
-            : _reminder?.toUtc().toIso8601String() ?? '',
+            : reminder?.toUtc().toIso8601String() ?? '',
+        repeat: reminder == null ? '' : _repeat,
         dueAt: _due?.toUtc().toIso8601String() ?? '',
         estimatedMinutes: minutes ?? 0,
         category: _category.text.trim(),
@@ -537,7 +554,7 @@ class _TaskEditorState extends State<TaskEditor> {
             style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft),
             onPressed: () async {
               final date = await _pickDate(_reminder);
-              if (date != null) setState(() => _reminder = date);
+              if (date != null) setState(() => _setReminder(date));
             },
             icon: const Icon(Icons.notifications_none, size: 17),
             label: Text(
@@ -551,7 +568,7 @@ class _TaskEditorState extends State<TaskEditor> {
           IconButton(
             tooltip: 'Clear reminder',
             icon: const Icon(Icons.close),
-            onPressed: () => setState(() => _reminder = null),
+            onPressed: () => setState(() => _setReminder(null)),
           ),
       ],
     ),
@@ -569,12 +586,138 @@ class _TaskEditorState extends State<TaskEditor> {
               textStyle: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(fontSize: 13, fontWeight: FontWeight.w500),
             ),
-            onPressed: () => setState(() => _reminder = preset.date),
+            onPressed: () => setState(() => _setReminder(preset.date)),
             child: Text(preset.label),
           ),
       ],
     ),
+    if (widget.canRepeat) ..._repeatFields(now),
   ];
+
+  /// The chosen reminder, or a likely one to base the repeat choices on.
+  DateTime _reminderOr(DateTime now) =>
+      _reminder ?? DateTime(now.year, now.month, now.day + 1, 9);
+
+  void _setReminder(DateTime? date) {
+    _reminder = date;
+    _repeat = date == null ? '' : rebaseRepeat(_repeat, date);
+    if (_repeat.isEmpty) _customRepeat = false;
+  }
+
+  List<Widget> _repeatFields(DateTime now) {
+    const custom = 'custom';
+    final date = _reminderOr(now);
+    final choices = repeatChoices(date);
+    if (!choices.any((choice) => choice.rule == _repeat)) {
+      choices.add((rule: _repeat, label: formatRepeat(_repeat)));
+    }
+    return [
+      const SizedBox(height: 12),
+      const _FieldLabel('Repeat'),
+      DropdownButtonFormField<String>(
+        key: ValueKey('repeat $date $_repeat $_customRepeat'),
+        initialValue: _customRepeat ? custom : _repeat,
+        isExpanded: true,
+        items: [
+          for (final choice in choices)
+            DropdownMenuItem(value: choice.rule, child: Text(choice.label)),
+          const DropdownMenuItem(value: custom, child: Text('Custom…')),
+        ],
+        onChanged: (value) => setState(() {
+          _customRepeat = value == custom;
+          if (!_customRepeat) {
+            _repeat = value!;
+          } else if (_repeat.isEmpty) {
+            _repeat = '1w:${date.weekday}';
+          }
+          // Repeating needs a first date.
+          if (_repeat.isNotEmpty) _reminder ??= date;
+          if (_customRepeat) {
+            final rule = parseRepeat(_repeat)!;
+            _every.text = '${_isYearly(rule) ? rule.every ~/ 12 : rule.every}';
+          }
+        }),
+      ),
+      if (_customRepeat) ..._customRepeatFields(date),
+    ];
+  }
+
+  static bool _isYearly(RepeatRule rule) =>
+      rule.unit == 'm' && rule.every % 12 == 0;
+
+  List<Widget> _customRepeatFields(DateTime date) {
+    final rule = parseRepeat(_repeat)!;
+    final unit = _isYearly(rule) ? 'y' : rule.unit;
+    void change(String unit, Iterable<int> days) {
+      final typed = int.tryParse(_every.text) ?? 0;
+      // Half-typed: keep the last complete answer.
+      if (typed < 1) return;
+      final every = typed.clamp(1, unit == 'y' ? 83 : 99);
+      final sorted = days.toList()..sort();
+      setState(
+        () => _repeat = switch (unit) {
+          'd' => '${every}d',
+          'w' => '${every}w:${sorted.isEmpty ? date.weekday : sorted.join()}',
+          'y' => '${every * 12}m:${date.day}',
+          _ => '${every}m:${date.day}',
+        },
+      );
+    }
+
+    return [
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          const Text('Every'),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 72,
+            child: TextField(
+              controller: _every,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(2),
+              ],
+              onChanged: (_) => change(unit, rule.days),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              initialValue: unit,
+              items: const [
+                DropdownMenuItem(value: 'd', child: Text('days')),
+                DropdownMenuItem(value: 'w', child: Text('weeks')),
+                DropdownMenuItem(value: 'm', child: Text('months')),
+                DropdownMenuItem(value: 'y', child: Text('years')),
+              ],
+              onChanged: (value) => change(value!, [date.weekday]),
+            ),
+          ),
+        ],
+      ),
+      if (unit == 'w') ...[
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final (index, name) in repeatDays.indexed)
+              FilterChip(
+                label: Text(name),
+                showCheckmark: false,
+                selected: rule.days.contains(index + 1),
+                onSelected: (on) => change('w', {
+                  ...rule.days.where((day) => day != index + 1),
+                  if (on) index + 1,
+                }),
+              ),
+          ],
+        ),
+      ],
+    ];
+  }
 
   List<Widget> _schedulingFields(DateTime now) => [
     const SizedBox(height: 16),

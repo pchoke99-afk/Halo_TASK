@@ -1,7 +1,22 @@
-import { TaskStore, groupTasks, newRecordId, parseDate } from "./tasks.js";
+import {
+  TaskStore,
+  groupTasks,
+  isSettled,
+  newRecordId,
+  parseDate,
+} from "./tasks.js";
 import { FileStore, MAX_FILES, MAX_FILE_BYTES, isImage } from "./files.js";
 import { Push } from "./push.js";
 import { formatReminder, reminderPresets } from "./reminders.js";
+import {
+  alignToRepeat,
+  completionFields,
+  formatRepeat,
+  parseRepeat,
+  rebaseRepeat,
+  repeatChoices,
+  weekday,
+} from "./repeat.js";
 import { Calendar } from "./calendar.js";
 import { graduationCountdown, semesterCountdown } from "./semester.js";
 import { StudyTimer } from "./study.js";
@@ -13,7 +28,9 @@ import {
   REMEMBER_KEY,
 } from "./browser_session.js";
 
-const halo = startHalo(document.querySelector(".backdrop"));
+const halo = startHalo(document.querySelector(".backdrop"), {
+  onlyFocus: isPhone(),
+});
 
 const browserSession = new BrowserSessionStore({
   persistent: browserStorage("localStorage"),
@@ -28,7 +45,7 @@ const state = {
   view: "tasks",
   search: "",
   deleting: null,
-  editor: { added: [], removed: [] },
+  editor: { added: [], removed: [], repeat: "" },
   syncing: false,
   chatBusy: false,
   conversation: null,
@@ -671,6 +688,8 @@ function taskRow(task) {
       formatReminder(reminder, new Date()),
       reminder <= new Date() ? "late" : "",
     );
+  if (reminder && !task.is_completed && formatRepeat(task.repeat))
+    detail("repeat", formatRepeat(task.repeat));
   if (files.length)
     detail(
       "clip",
@@ -699,13 +718,14 @@ function taskRow(task) {
   return row;
 }
 
-function setCompleted(id, completed) {
+function setCompleted(id, completed, undo) {
   const before = state.store.dailyProgress();
+  const task = state.store.tasks.find((item) => item.id === id);
+  const fields = completed
+    ? completionFields(task ?? {}, parseDate(task?.remind_at))
+    : (undo ?? { is_completed: false, completed_at: "" });
   try {
-    state.store.edit(id, {
-      is_completed: completed,
-      completed_at: completed ? new Date().toISOString() : "",
-    });
+    state.store.edit(id, fields);
   } catch (error) {
     errorAt("#task-error", error);
     renderedTasks = "";
@@ -717,16 +737,27 @@ function setCompleted(id, completed) {
     const after = state.store.dailyProgress();
     const reachedGoal =
       before.completed < after.goal && after.completed >= after.goal;
-    const caughtUp = state.store.tasks.every((item) => item.is_completed);
+    const caughtUp = state.store.tasks.every((item) => isSettled(item));
+    const next = parseDate(fields.remind_at);
     if (reachedGoal || caughtUp) confetti();
     toast(
       reachedGoal
         ? "Daily goal met"
         : caughtUp
           ? "Everything is done"
-          : "Task completed",
+          : next
+            ? `Done. Next: ${formatReminder(next, new Date())}`
+            : "Task completed",
       "Undo",
-      () => setCompleted(id, false),
+      () =>
+        setCompleted(
+          id,
+          false,
+          next && {
+            completed_at: task.completed_at ?? "",
+            remind_at: task.remind_at,
+          },
+        ),
     );
   }
   syncTasks();
@@ -835,7 +866,7 @@ function resetEditor() {
     URL.revokeObjectURL(thumbnails.get(file.id));
     thumbnails.delete(file.id);
   }
-  state.editor = { added: [], removed: [] };
+  state.editor = { added: [], removed: [], repeat: "" };
 }
 function editorFiles() {
   const id = $("#task-id").value;
@@ -901,6 +932,66 @@ function localInputValue(date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 16);
 }
+/** The chosen reminder, or a likely one to base the repeat choices on. */
+function reminderDate() {
+  const value = $("#task-remind").value;
+  return value
+    ? new Date(value)
+    : reminderPresets(new Date()).find(
+        ({ label }) => label === "Tomorrow morning",
+      ).date;
+}
+function renderRepeat(custom = false) {
+  const { repeat } = state.editor;
+  const date = reminderDate();
+  const choices = repeatChoices(date);
+  if (!choices.some(([rule]) => rule === repeat))
+    choices.push([repeat, formatRepeat(repeat)]);
+  const select = $("#task-repeat");
+  select.replaceChildren(
+    ...choices.map(([rule, label]) => new Option(label, rule)),
+    new Option("Custom…", "custom"),
+  );
+  select.value = custom ? "custom" : repeat;
+  $("#repeat-custom").hidden = !custom;
+  if (!custom) return;
+  const rule = parseRepeat(repeat);
+  const yearly = rule.unit === "m" && rule.every % 12 === 0;
+  $("#repeat-every").value = yearly ? rule.every / 12 : rule.every;
+  $("#repeat-unit").value = yearly ? "y" : rule.unit;
+  $("#repeat-days").hidden = rule.unit !== "w";
+  for (const box of $("#repeat-days").querySelectorAll("input"))
+    box.checked = (rule.days ?? [weekday(date)]).includes(Number(box.value));
+}
+/** Repeating needs a first date, so choosing it fills one in. */
+function needReminder() {
+  if (!$("#task-remind").value)
+    $("#task-remind").value = localInputValue(reminderDate());
+}
+function reminderChanged() {
+  const { editor } = state;
+  editor.repeat = $("#task-remind").value
+    ? rebaseRepeat(editor.repeat, reminderDate())
+    : "";
+  renderRepeat(!$("#repeat-custom").hidden && editor.repeat !== "");
+}
+function customRepeatChanged() {
+  const every = $("#repeat-every").valueAsNumber;
+  // Half-typed: keep the last complete answer.
+  if (!Number.isInteger(every) || every < 1 || every > 99) return;
+  const unit = $("#repeat-unit").value;
+  const date = reminderDate();
+  const days = [...$("#repeat-days").querySelectorAll(":checked")]
+    .map((box) => box.value)
+    .join("");
+  state.editor.repeat =
+    unit === "d"
+      ? `${every}d`
+      : unit === "w"
+        ? `${every}w:${days || weekday(date)}`
+        : `${Math.min(every, unit === "y" ? 83 : 99) * (unit === "y" ? 12 : 1)}m:${date.getDate()}`;
+  $("#repeat-days").hidden = unit !== "w";
+}
 function editTask(task, files = []) {
   if (!state.store) return;
   resetEditor();
@@ -913,12 +1004,15 @@ function editTask(task, files = []) {
     true;
   const reminder = parseDate(task?.remind_at);
   $("#task-remind").value = reminder ? localInputValue(reminder) : "";
+  state.editor.repeat = parseRepeat(task?.repeat) ? task.repeat : "";
+  renderRepeat();
   $("#remind-presets").replaceChildren(
     ...reminderPresets(new Date()).map(({ label, date }) =>
       button(
         label,
         () => {
           $("#task-remind").value = localInputValue(date);
+          reminderChanged();
         },
         "",
       ),
@@ -951,7 +1045,11 @@ async function saveTask() {
     $("#task-title").focus();
     return;
   }
-  const remind = $("#task-remind").value;
+  const { repeat } = editor;
+  const chosen = $("#task-remind").value;
+  const remind = chosen
+    ? localInputValue(alignToRepeat(repeat, new Date(chosen)))
+    : "";
   const current = store.tasks.find((task) => task.id === id);
   const previous = parseDate(current?.remind_at);
   const changedReminder =
@@ -965,6 +1063,9 @@ async function saveTask() {
         priority: $("#task-form [name=priority]:checked").value,
         ...(files.ready && changedReminder
           ? { remind_at: remind ? new Date(remind).toISOString() : "" }
+          : {}),
+        ...(files.ready && repeat !== (current?.repeat ?? "")
+          ? { repeat }
           : {}),
         ...(isNew ? { is_completed: false, completed_at: "" } : {}),
       },
@@ -1427,10 +1528,14 @@ for (const name of ["focus", "rest"]) {
     input.value = study[name];
   });
 }
+let shownTime = "";
 setInterval(() => {
   if (!study.running) return;
   study.tick();
-  if (!document.hidden) renderStudy();
+  // Only when the time on screen changes, to leave the phone alone otherwise.
+  if (document.hidden || study.label === shownTime) return;
+  shownTime = study.label;
+  renderStudy();
 }, 250);
 renderStudy();
 $("#add-task").addEventListener("click", () => editTask());
@@ -1462,7 +1567,19 @@ $("#delete-task").addEventListener("click", () => {
 });
 $("#clear-remind").addEventListener("click", () => {
   $("#task-remind").value = "";
+  reminderChanged();
 });
+$("#task-remind").addEventListener("change", reminderChanged);
+$("#task-repeat").addEventListener("change", (event) => {
+  const { value } = event.target;
+  if (value) needReminder();
+  const custom = value === "custom";
+  if (!custom) state.editor.repeat = value;
+  else if (!state.editor.repeat)
+    state.editor.repeat = `1w:${weekday(reminderDate())}`;
+  renderRepeat(custom);
+});
+$("#repeat-custom").addEventListener("input", customRepeatChanged);
 $("#add-files").addEventListener("click", () => $("#file-input").click());
 $("#file-input").addEventListener("change", (event) => {
   addFiles([...event.target.files]);
@@ -1722,10 +1839,9 @@ $("#microphone").addEventListener("click", () => {
 window.addEventListener("online", syncTasks);
 window.addEventListener("offline", renderSync);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && state.session)
-    refreshSession()
-      .then(syncTasks)
-      .catch((error) => errorAt("#task-error", error));
+  if (document.hidden || !state.session) return;
+  refreshSession().catch((error) => errorAt("#task-error", error));
+  syncTasks();
 });
 setInterval(() => {
   if (document.hidden) return;
@@ -1750,7 +1866,38 @@ window.addEventListener("beforeunload", (event) => {
 // Closing the page ends the Undo window.
 window.addEventListener("pagehide", commitDelete);
 if ("serviceWorker" in navigator && isSecureContext) {
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
+  let worker = null;
+  let checked = Date.now();
+  let updating = false;
+  navigator.serviceWorker
+    .register("/sw.js")
+    .then((registration) => {
+      worker = registration;
+    })
+    .catch(() => {});
+  // Halo opens from this device, so a new version is fetched quietly and
+  // swapped in once you leave the app with nothing open or unsaved.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      if (Date.now() - checked < 30 * 60000) return;
+      checked = Date.now();
+      worker?.update().catch(() => {});
+    } else if (
+      worker?.waiting &&
+      !study.running &&
+      !state.chatBusy &&
+      !state.deleting &&
+      !state.store?.queue.length &&
+      !state.files?.uploads.length &&
+      !document.querySelector("dialog[open]")
+    ) {
+      updating = true;
+      worker.waiting.postMessage("activate");
+    }
+  });
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (updating) location.reload();
+  });
   navigator.serviceWorker.addEventListener("message", (event) =>
     openLinkedTask(event.data?.openTask),
   );
@@ -1759,14 +1906,10 @@ const savedSession = browserSession.load();
 if (savedSession) {
   state.session = savedSession;
   $("#remember-me").checked = browserSession.remember;
-  refreshSession()
-    .then(() => {
-      if (state.session) enterApp(state.session);
-    })
-    .catch((error) => {
-      if (!navigator.onLine && state.session) enterApp(state.session);
-      else errorAt("#login-error", error);
-    });
+  // Show the tasks saved on this device at once. The server still checks the
+  // sign-in, and api() signs out if it is no longer valid.
+  enterApp(savedSession);
+  refreshSession().catch(() => {});
 }
 // Signing out a remembered account also signs that account out in other open tabs.
 window.addEventListener("storage", (event) => {

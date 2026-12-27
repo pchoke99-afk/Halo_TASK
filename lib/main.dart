@@ -138,6 +138,7 @@ class AppTask {
     this.category = '',
     this.scheduledAt = '',
     this.remindAt = '',
+    this.repeat = '',
   });
 
   final String id;
@@ -152,6 +153,9 @@ class AppTask {
   final String category;
   final String scheduledAt;
   final String remindAt;
+
+  /// See repeat.dart. Empty for a task that happens once.
+  final String repeat;
 
   DateTime? get reminder => DateTime.tryParse(remindAt)?.toLocal();
 
@@ -168,6 +172,7 @@ class AppTask {
     String? category,
     String? scheduledAt,
     String? remindAt,
+    String? repeat,
   }) {
     return AppTask(
       id: id ?? this.id,
@@ -182,6 +187,7 @@ class AppTask {
       category: category ?? this.category,
       scheduledAt: scheduledAt ?? this.scheduledAt,
       remindAt: remindAt ?? this.remindAt,
+      repeat: repeat ?? this.repeat,
     );
   }
 
@@ -199,6 +205,7 @@ class AppTask {
       category: record.getStringValue('category'),
       scheduledAt: record.getStringValue('scheduled_at'),
       remindAt: record.getStringValue('remind_at'),
+      repeat: record.getStringValue('repeat'),
     );
   }
 
@@ -218,6 +225,7 @@ class AppTask {
       category: map['category']?.toString() ?? '',
       scheduledAt: map['scheduled_at']?.toString() ?? '',
       remindAt: map['remind_at']?.toString() ?? '',
+      repeat: map['repeat']?.toString() ?? '',
     );
   }
 
@@ -231,6 +239,7 @@ class AppTask {
       'completed_at': completedAt,
       'created_at': createdAt,
       'remind_at': remindAt,
+      'repeat': repeat,
       ...schedulingBody(),
     };
   }
@@ -250,6 +259,7 @@ class AppTask {
       'is_completed': isCompleted,
       'completed_at': completedAt,
       'remind_at': remindAt,
+      'repeat': repeat,
       'user': userId,
       if (const bool.fromEnvironment('TASK_SCHEDULING_ENABLED'))
         ...schedulingBody(),
@@ -330,6 +340,11 @@ class TaskRepository {
     }
     await _saveCache(tasks);
   }
+
+  String get _repeatKey => 'repeat-ready:$userId';
+
+  /// Whether the server has been seen to store repeating reminders.
+  bool get canRepeat => _cacheBox.get(_repeatKey) == true;
 
   String get _localRemindersKey => 'local-reminders:$userId';
 
@@ -445,6 +460,9 @@ class TaskRepository {
             ),
       );
       await _recoverLegacy(records);
+      if (!canRepeat && records.any((r) => r.data.containsKey('repeat'))) {
+        await _cacheBox.put(_repeatKey, true);
+      }
       final merged = await _withReminders(records);
       for (final entry in _changes()) {
         final change = entry.value;
@@ -475,6 +493,7 @@ class TaskRepository {
     String category = '',
     String scheduledAt = '',
     String remindAt = '',
+    String repeat = '',
     String? id,
   }) => _serial(() async {
     final task = AppTask(
@@ -490,6 +509,7 @@ class TaskRepository {
       category: category,
       scheduledAt: scheduledAt,
       remindAt: remindAt,
+      repeat: repeat,
     );
     await _upsert(task);
     await _pendingBox.put(_key(task.id), {
@@ -535,9 +555,11 @@ class TaskRepository {
         Map<String, dynamic>.from(entry.value['task'] as Map),
       );
       final body = task.toServerBody(userId!);
-      // Edits queued by a version without reminders must not clear one.
-      if (!(entry.value['task'] as Map).containsKey('remind_at')) {
-        body.remove('remind_at');
+      // Edits queued by a version without these must not clear them.
+      for (final field in const ['remind_at', 'repeat']) {
+        if (!(entry.value['task'] as Map).containsKey(field)) {
+          body.remove(field);
+        }
       }
       try {
         RecordModel? remote;

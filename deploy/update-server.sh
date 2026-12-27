@@ -11,7 +11,7 @@ owner=$(stat -c %u:%g "$here")
 backup=$(dirname "$services")/halo-backups/$(date +%Y%m%d-%H%M%S)
 trial=halo-update-trial
 # Only these. Task scheduling is a separate, optional change.
-migrations='1798300000_reminders_and_files.js 1798400000_close_signups.js'
+migrations='1798300000_reminders_and_files.js 1798400000_close_signups.js 1798500000_repeating_reminders.js'
 selected=$here/.migrations
 umask 077
 
@@ -72,7 +72,7 @@ if db.execute("pragma integrity_check").fetchone()[0] != "ok":
 if sys.argv[2] == "after":
     rows = db.execute("select name, createRule, fields from _collections").fetchall()
     found = {name: (rule, {f["name"] for f in json.loads(fields)}) for name, rule, fields in rows}
-    if "remind_at" not in found["tasks"][1] or "task_files" not in found or found["users"][0] is not None:
+    if not {"remind_at", "repeat"} <= found["tasks"][1] or "task_files" not in found or found["users"][0] is not None:
         sys.exit("The database update is incomplete.")
 print(*(db.execute(f"select count(*) from {table}").fetchone()[0] for table in ("tasks", "users")))
 PY

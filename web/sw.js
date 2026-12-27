@@ -11,18 +11,24 @@ const SHELL = [
   "/src/files.js",
   "/src/push.js",
   "/src/reminders.js",
+  "/src/repeat.js",
   "/src/semester.js",
   "/src/study.js",
   "/src/halo.js",
   "/src/focus.js",
   "/apple-touch-icon.png",
   "/icon.svg",
+  "/halo-phone.webp",
   "/icon-192.png",
   "/icon-512.png",
   "/manifest.webmanifest",
 ];
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
+  event.waitUntil(
+    caches.open(CACHE).then((cache) =>
+      cache.addAll(SHELL.map((url) => new Request(url, { cache: "reload" }))),
+    ),
+  );
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -50,23 +56,21 @@ self.addEventListener("fetch", (event) => {
     !(SHELL.includes(url.pathname) || url.pathname.startsWith("/vendor/"))
   )
     return;
+  // Each build has its own cache, so its files can be used without asking the
+  // server first. That is what lets Halo open instantly, even far from home.
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response.ok && response.type === "basic") {
-          const copy = response.clone();
-          event.waitUntil(
-            caches.open(CACHE).then((cache) => cache.put(event.request, copy)),
-          );
-        }
-        return response;
-      })
-      .catch(() =>
-        caches
-          .match(event.request)
-          .then((cached) => cached || Response.error()),
-      ),
+    caches.open(CACHE).then(async (cache) => {
+      const saved = await cache.match(event.request);
+      if (saved) return saved;
+      const response = await fetch(event.request);
+      if (response.ok && response.type === "basic")
+        event.waitUntil(cache.put(event.request, response.clone()));
+      return response;
+    }),
   );
+});
+self.addEventListener("message", (event) => {
+  if (event.data === "activate") self.skipWaiting();
 });
 
 self.addEventListener("push", (event) => {

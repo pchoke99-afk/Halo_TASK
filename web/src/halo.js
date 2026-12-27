@@ -458,8 +458,10 @@ function prepare(canvas) {
 /**
  * Starts the moving artwork, or leaves the still one if it can't run. Nothing
  * is drawn while the page is hidden or, on a computer, not the active window.
+ * Phones pass `onlyFocus`: they show a picture of the ring, which costs nothing,
+ * and draw it live only behind the full-screen timer.
  */
-export function startHalo(backdrop) {
+export function startHalo(backdrop, { onlyFocus = false } = {}) {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const phone = matchMedia("(max-width: 719px)");
   const touch = matchMedia("(pointer: coarse)");
@@ -514,13 +516,17 @@ export function startHalo(backdrop) {
   function stop() {
     rest();
     draw = null;
-    canvas?.remove();
+    const old = canvas;
     canvas = null;
+    old?.remove();
+    // Hands the memory back now instead of whenever the browser tidies up.
+    old?.getContext("webgl")?.getExtension("WEBGL_lose_context")?.loseContext();
     backdrop.classList.remove("moving");
   }
   function start() {
     if (canvas) return wake();
-    canvas = document.createElement("canvas");
+    if (document.hidden || (onlyFocus && !focus)) return;
+    const mine = (canvas = document.createElement("canvas"));
     backdrop.append(canvas);
     draw = prepare(canvas);
     if (!draw) {
@@ -528,7 +534,9 @@ export function startHalo(backdrop) {
       return;
     }
     // Phones may take the graphics away while the app is in the background.
-    canvas.addEventListener("webglcontextlost", stop);
+    canvas.addEventListener("webglcontextlost", () => {
+      if (canvas === mine) stop();
+    });
     backdrop.classList.add("moving");
     wake();
   }
@@ -544,7 +552,10 @@ export function startHalo(backdrop) {
     /** Moves the ring behind the full-screen timer, or back. */
     focus(on) {
       focus = on;
-      wake();
+      if (!onlyFocus) return wake();
+      if (!on) return stop();
+      // Preparing the artwork takes a moment, so the timer appears first.
+      setTimeout(start, 400);
     },
     /** Keeps the ring still, for a timer that isn't running. */
     hold(on) {

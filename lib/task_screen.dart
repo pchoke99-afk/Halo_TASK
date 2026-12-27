@@ -11,6 +11,7 @@ import 'assistant.dart';
 import 'assistant_rings.dart';
 import 'main.dart';
 import 'reminder_format.dart';
+import 'repeat.dart';
 import 'reminders.dart';
 import 'study.dart';
 import 'study_panel.dart';
@@ -217,7 +218,8 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       tasks.map(
         (task) => (
           id: task.id,
-          completed: task.isCompleted,
+          // A repeating task stays open; its last completion still counts.
+          completed: task.isCompleted || task.repeat.isNotEmpty,
           completedAt: task.completedAt,
         ),
       ),
@@ -267,6 +269,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
         files: _filesByTask[task?.id] ?? const [],
         initialFiles: files,
         ready: _files.ready,
+        canRepeat: _repository.canRepeat,
         readFile: (file) => _files.read(file, preview: true),
         onOpenFile: _openFile,
         readClipboard: widget.readClipboard,
@@ -296,6 +299,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
               description: edit.description,
               priority: edit.priority,
               remindAt: edit.remindAt,
+              repeat: edit.repeat,
               dueAt: edit.dueAt,
               estimatedMinutes: edit.estimatedMinutes,
               category: edit.category,
@@ -327,6 +331,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
             description: updated.description,
             priority: updated.priority,
             remindAt: updated.remindAt,
+            repeat: updated.repeat,
             dueAt: updated.dueAt,
             estimatedMinutes: updated.estimatedMinutes,
             category: updated.category,
@@ -350,18 +355,42 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _setCompleted(AppTask task, bool completed) async {
-    final before = _progress.completedOn(DateTime.now());
-    final updated = task.copyWith(
-      isCompleted: completed,
-      completedAt: completed ? DateTime.now().toUtc().toIso8601String() : '',
-    );
+  Future<void> _setCompleted(
+    AppTask task,
+    bool completed, {
+    AppTask? restore,
+  }) async {
+    final now = DateTime.now();
+    final before = _progress.completedOn(now);
+    final reminder = task.reminder;
+    // Finishing a repeating task moves it on to its next time.
+    final next = completed && reminder != null
+        ? nextRepeat(
+            task.repeat,
+            reminder,
+            reminder.isAfter(now) ? reminder : now,
+          )
+        : null;
+    final updated =
+        restore ??
+        task.copyWith(
+          isCompleted: completed && next == null,
+          completedAt: completed ? now.toUtc().toIso8601String() : '',
+          remindAt: next?.toUtc().toIso8601String(),
+        );
     _replace(updated);
     if (completed) {
       const goal = DailyTaskProgress.goal;
       final reachedGoal =
           before < goal && _progress.completedOn(DateTime.now()) >= goal;
-      final caughtUp = _tasks.every((item) => item.isCompleted);
+      final today = DateTime.now();
+      final caughtUp = _tasks.every((item) {
+        final done = DateTime.tryParse(item.completedAt)?.toLocal();
+        return item.isCompleted ||
+            item.repeat.isNotEmpty &&
+                done != null &&
+                daysBetween(done, today) == 0;
+      });
       if ((reachedGoal || caughtUp) &&
           !MediaQuery.disableAnimationsOf(context)) {
         _confetti
@@ -373,9 +402,12 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
             ? 'Daily goal met'
             : caughtUp
             ? 'Everything is done'
+            : next != null
+            ? 'Done. Next: ${formatReminder(next, DateTime.now())}'
             : 'Task completed',
         action: 'Undo',
-        onAction: () => _setCompleted(updated, false),
+        onAction: () =>
+            _setCompleted(updated, false, restore: next == null ? null : task),
       );
     }
     await _repository.updateTask(updated);
@@ -1143,6 +1175,8 @@ class _TaskRowState extends State<_TaskRow> {
           formatReminder(reminder, widget.now),
           reminder.isAfter(widget.now) ? HaloColors.muted : HaloColors.late,
         ),
+      if (reminder != null && formatRepeat(task.repeat).isNotEmpty)
+        _detail(Icons.repeat, formatRepeat(task.repeat)),
       if (widget.files.isNotEmpty)
         _detail(
           Icons.attach_file,

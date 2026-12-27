@@ -4,6 +4,7 @@ Holds no administrator credentials. Each subscribed device lends its own PocketB
 user token, so this service can only ever read that user's tasks.
 """
 import base64
+import calendar
 import datetime as dt
 import json
 import logging
@@ -17,6 +18,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -73,11 +75,70 @@ class PocketBase:
     def due(self, user, token, now):
         stamp = lambda value: value.strftime('%Y-%m-%d %H:%M:%S.000Z')
         query = urllib.parse.urlencode({
+            # A repeating reminder left undone keeps coming back, however old it is.
             'filter': f'user = "{user}" && is_completed = false && remind_at != "" '
-                      f'&& remind_at <= "{stamp(now)}" && remind_at > "{stamp(now - LATE_LIMIT)}"',
-            'fields': 'id,user,title,remind_at', 'perPage': 100, 'sort': 'remind_at'})
+                      f'&& remind_at <= "{stamp(now)}" '
+                      f'&& (remind_at > "{stamp(now - LATE_LIMIT)}" || repeat != "")',
+            'fields': 'id,user,title,remind_at,repeat', 'perPage': 100, 'sort': 'remind_at'})
         items = self.call('GET', '/api/collections/tasks/records?' + query, token)['items']
         return [task for task in items if task.get('user') == user]
+
+
+def zone_of(name):
+    """A device's own time zone, so 9 AM stays 9 AM when the clocks change."""
+    if isinstance(name, str) and re.fullmatch(r'[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+){0,2}', name) and len(name) < 64:
+        try:
+            return ZoneInfo(name)
+        except (OSError, ValueError, KeyError):
+            pass
+    return dt.timezone.utc
+
+
+def candidates(every, unit, detail, start, after):
+    on = lambda day: dt.datetime.combine(day, start.time(), start.tzinfo)
+    day, steps = start.date(), lambda span: max(0, span // every)
+    if unit == 'd':
+        first = steps((after.date() - day).days)
+        yield from (on(day + dt.timedelta(i * every)) for i in range(first, first + 3))
+    elif unit == 'w':
+        monday = day - dt.timedelta(day.weekday())
+        first = steps((after.date() - monday).days // 7)
+        for i in range(first, first + 3):
+            for weekday in sorted(set(detail)):
+                yield on(monday + dt.timedelta(i * every * 7 + int(weekday) - 1))
+    else:
+        first = steps((after.year - day.year) * 12 + after.month - day.month)
+        for i in range(first, first + 3):
+            year, month = divmod(day.year * 12 + day.month - 1 + i * every, 12)
+            last = calendar.monthrange(year, month + 1)[1]
+            yield on(dt.date(year, month + 1, min(int(detail), last)))
+
+
+def next_repeat(rule, start, after, zone):
+    """The first time after both dates. Same rules as web/src/repeat.js, sharing test/repeat_cases.json."""
+    match = re.fullmatch(r'([1-9][0-9]{0,2})(?:(d)|(w):([1-7]{1,7})|(m):([0-9]{1,2}))', rule or '')
+    if not match or match[5] and not 1 <= int(match[6]) <= 31:
+        return None
+    utc = dt.timezone.utc
+    for date in candidates(int(match[1]), match[2] or match[3] or match[5], match[4] or match[6],
+                           start.astimezone(zone), after.astimezone(zone)):
+        date = date.astimezone(utc)
+        if date > start and date > after:
+            return date
+    return None
+
+
+def occurrence(task, now, zone):
+    """Names the latest time this task's reminder was due, or None when that is old news."""
+    if not task.get('repeat'):
+        return task['remind_at']
+    start = dt.datetime.fromisoformat(task['remind_at'].replace('Z', '+00:00'))
+    latest = start if start > now - LATE_LIMIT else next_repeat(task['repeat'], start, now - LATE_LIMIT, zone)
+    if latest is None or latest > now:
+        return None
+    while (later := next_repeat(task['repeat'], start, latest, zone)) and later <= now:
+        latest = later
+    return task['remind_at'] if latest == start else latest.isoformat()
 
 
 class Store:
@@ -95,6 +156,8 @@ class Store:
                 PRIMARY KEY(endpoint, task, remind_at));
             CREATE TABLE IF NOT EXISTS timers(endpoint TEXT PRIMARY KEY, at REAL, body TEXT);
         ''')
+        if 'zone' not in [row[1] for row in self.db.execute('PRAGMA table_info(devices)')]:
+            self.db.execute("ALTER TABLE devices ADD COLUMN zone TEXT NOT NULL DEFAULT ''")
 
     def run(self, sql, values=()):
         with self.lock, self.db:
@@ -111,16 +174,16 @@ class Store:
                 return key
             return Vapid.from_pem(row[0][0].encode())
 
-    def subscribe(self, user, token, endpoint, p256dh, auth):
+    def subscribe(self, user, token, endpoint, p256dh, auth, zone=''):
         with self.lock:
             known = self.run('SELECT COUNT(*) FROM devices WHERE user=? AND endpoint<>?', (user, endpoint))
             if known[0][0] >= MAX_DEVICES:
                 raise Error(409, 'Too many devices. Turn off notifications on one you no longer use.')
             now = time.time()
-            self.run('''INSERT INTO devices VALUES(?,?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET
+            self.run('''INSERT INTO devices VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET
                 user=excluded.user,p256dh=excluded.p256dh,auth=excluded.auth,
-                token=excluded.token,refreshed=excluded.refreshed''',
-                     (endpoint, user, p256dh, auth, token, now, now))
+                token=excluded.token,refreshed=excluded.refreshed,zone=excluded.zone''',
+                     (endpoint, user, p256dh, auth, token, now, now, zone))
 
     def forget(self, endpoint):
         self.run('DELETE FROM devices WHERE endpoint=?', (endpoint,))
@@ -188,8 +251,8 @@ class Notifier:
     def tick(self, now=None):
         now = now or dt.datetime.now(dt.timezone.utc)
         tasks = {}
-        for endpoint, user, p256dh, auth, token, refreshed in self.store.run(
-                'SELECT endpoint,user,p256dh,auth,token,refreshed FROM devices'):
+        for endpoint, user, p256dh, auth, token, refreshed, zone in self.store.run(
+                'SELECT endpoint,user,p256dh,auth,token,refreshed,zone FROM devices'):
             try:
                 if time.time() - refreshed > REFRESH_AFTER:
                     owner, token = self.pb.refresh(token)
@@ -206,7 +269,10 @@ class Notifier:
                 log.warning('Skipped a device: %s', exc.message)
                 continue
             for task in tasks[user]:
-                key = (endpoint, task['id'], task['remind_at'])
+                due = occurrence(task, now, zone_of(zone))
+                if due is None:
+                    continue
+                key = (endpoint, task['id'], due)
                 if self.store.run('SELECT 1 FROM sent WHERE endpoint=? AND task=? AND remind_at=?', key):
                     continue
                 if self.push((endpoint, p256dh, auth),
@@ -291,7 +357,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise Error(401, 'Please sign in again.')
             user, fresh = self.notifier.pb.refresh(token)
             if self.path == '/subscribe':
-                store.subscribe(user, fresh, *parse_subscription(body))
+                zone = body.get('zone')
+                store.subscribe(user, fresh, *parse_subscription(body),
+                                zone if zone_of(zone) is not dt.timezone.utc else '')
                 return self.reply(200, {'ok': True})
             device = store.run('SELECT endpoint,p256dh,auth FROM devices WHERE endpoint=? AND user=?',
                                (str(body.get('endpoint', '')), user))
