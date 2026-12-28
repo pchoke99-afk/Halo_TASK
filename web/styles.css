@@ -632,6 +632,18 @@ input[type="checkbox"] {
   background: var(--good);
   border-color: var(--good);
 }
+.task-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 46px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.task-mark .icon {
+  width: 18px;
+  height: 18px;
+}
 .task-check .icon {
   position: absolute;
   width: 13px;
@@ -981,8 +993,35 @@ dialog::backdrop {
   flex-direction: column;
   gap: 12px;
 }
+.editor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
 .task-editor h2 {
-  margin-bottom: 2px;
+  margin: 0;
+}
+#kind {
+  flex-shrink: 0;
+}
+#kind[hidden] {
+  display: none;
+}
+#kind label {
+  padding: 6px 16px;
+  min-height: 0;
+}
+#kind label:has(:checked) {
+  background: var(--action);
+  color: #fff;
+}
+/* A note is only words and files. */
+.task-editor.note .setting {
+  display: none;
+}
+.task-editor.note #task-description {
+  min-height: 132px;
 }
 /* The task and its notes each get a labelled box, so neither is mistaken. */
 .task-content {
@@ -1629,13 +1668,14 @@ dialog::backdrop {
   }
   .views {
     order: 1;
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(4, auto);
     justify-content: start;
     gap: 4px;
-    margin: 16px 0 4px -14px;
+    --pad: clamp(6px, 2.8vw, 14px);
+    margin: 16px 0 4px calc(-1 * var(--pad));
   }
   .views button {
-    padding: 0 14px;
+    padding: 0 var(--pad);
     min-height: 36px;
     border-radius: 18px;
     font-size: 15px;
@@ -1666,6 +1706,15 @@ dialog::backdrop {
   .task-check input {
     width: 22px;
     height: 22px;
+  }
+  .task-mark {
+    width: 30px;
+    height: 48px;
+    justify-items: start;
+  }
+  .task-mark .icon {
+    width: 21px;
+    height: 21px;
   }
   .task-check .icon {
     left: 4px;

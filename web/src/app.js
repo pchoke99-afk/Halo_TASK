@@ -1,6 +1,7 @@
 import {
   TaskStore,
   groupTasks,
+  listNotes,
   isSettled,
   newRecordId,
   parseDate,
@@ -538,6 +539,11 @@ const views = {
       ? "Tap New task to add one."
       : "Press N to add a task, or paste a screenshot to start one.",
   ],
+  notes: [
+    "Notes",
+    "No notes yet",
+    "Keep anything here that isn't a task. Notes stay until you delete them.",
+  ],
   reminders: [
     "Reminders",
     "No reminders",
@@ -551,9 +557,10 @@ const views = {
 };
 function visibleGroups(tasks) {
   if (state.search) return [["Results", tasks]];
+  if (state.view === "notes") return [["", listNotes(tasks)]];
   const groups = groupTasks(tasks);
   if (state.view === "done") {
-    const done = tasks.filter((task) => task.is_completed);
+    const done = tasks.filter((task) => task.is_completed && !task.is_note);
     return [
       [
         "",
@@ -585,7 +592,11 @@ function renderTasks() {
   const all = state.store.tasks.filter(
     (task) => task.id !== state.deleting?.task.id,
   );
-  const open = all.filter((task) => !task.is_completed);
+  const notes = all.filter((task) => task.is_note);
+  const open = all.filter((task) => !task.is_completed && !task.is_note);
+  $("#count-notes").textContent = notes.length || "";
+  $("#add-label").textContent =
+    state.view === "notes" ? "New note" : "New task";
   $("#count-tasks").textContent = open.length || "";
   $("#count-reminders").textContent =
     open.filter((task) => task.remind_at).length || "";
@@ -662,7 +673,9 @@ function renderTasks() {
 function taskRow(task) {
   const row = element(
     "article",
-    `task ${task.priority === "low" ? "low" : ""} ${task.is_completed ? "done" : ""}`,
+    task.is_note
+      ? "task"
+      : `task ${task.priority === "low" ? "low" : ""} ${task.is_completed ? "done" : ""}`,
   );
   row.dataset.taskId = task.id;
   const check = element("label", "task-check");
@@ -675,11 +688,13 @@ function taskRow(task) {
     setCompleted(task.id, checkbox.checked),
   );
   check.append(checkbox, icon("check"));
+  const mark = element("span", "task-mark");
+  mark.append(icon("note"));
 
   const open = button("", () => editTask(task), "task-open");
   open.dataset.control = "open";
   const title = element("span", "task-title");
-  if (task.priority === "high") {
+  if (task.priority === "high" && !task.is_note) {
     title.append(icon("flag"), element("span", "sr-only", "High priority: "));
   }
   title.append(task.title);
@@ -717,7 +732,7 @@ function taskRow(task) {
     meta.append(element("span", "", `${task.estimated_minutes} min`));
   if (task.category) meta.append(element("span", "", task.category));
   if (meta.childElementCount) open.append(meta);
-  row.append(check, open);
+  row.append(task.is_note ? mark : check, open);
   const picture = files.find(isImage);
   if (picture) row.append(thumbnail(picture));
 
@@ -788,7 +803,7 @@ function deleteTask(task) {
     }, 6000),
   };
   renderTasks();
-  toast("Task deleted", "Undo", () => {
+  toast(task.is_note ? "Note deleted" : "Task deleted", "Undo", () => {
     clearTimeout(state.deleting?.timer);
     state.deleting = null;
     renderTasks();
@@ -1051,11 +1066,28 @@ function customRepeatChanged() {
         : `${Math.min(every, unit === "y" ? 83 : 99) * (unit === "y" ? 12 : 1)}m:${date.getDate()}`;
   $("#repeat-days").hidden = unit !== "w";
 }
+const editingNote = () => $("#kind [value=note]").checked;
+/** Follows the Task or Note switch. Nothing is lost until it is saved. */
+function renderKind() {
+  const note = editingNote();
+  const isNew = !$("#task-id").value;
+  const kind = note ? "note" : "task";
+  $("#task-dialog").classList.toggle("note", note);
+  $("#task-dialog-title").textContent = `${isNew ? "New" : "Edit"} ${kind}`;
+  $("#text-label").textContent = note ? "Note" : "Task";
+  $("#task-text").placeholder = note
+    ? "What is this about?"
+    : "What do you need to do?";
+  $("#task-description").placeholder = note
+    ? "Write anything"
+    : "Add details (optional)";
+  $("#save-task").textContent = isNew ? `Add ${kind}` : "Save";
+  $("#kind-hint").hidden = !note || !$("#task-remind").value;
+}
 function editTask(task, files = []) {
   if (!state.store) return;
   resetEditor();
   const { ready } = state.files;
-  $("#task-dialog-title").textContent = task ? "Edit task" : "New task";
   $("#task-id").value = task?.id ?? "";
   $("#task-text").value = task?.title ?? "";
   $("#task-description").value = task?.description ?? "";
@@ -1069,7 +1101,10 @@ function editTask(task, files = []) {
   for (const row of document.querySelectorAll("[data-reminder]"))
     row.hidden = !ready;
   renderReminder();
-  $("#save-task").textContent = task ? "Save" : "Add task";
+  const note = ready && (task ? !!task.is_note : state.view === "notes");
+  $(`#kind [value=${note ? "note" : "task"}]`).checked = true;
+  $("#kind").hidden = !ready;
+  renderKind();
   $("#upgrade-note").hidden = ready;
   $("#delete-task").hidden = !task;
   $("#task-form-error").textContent = "";
@@ -1092,16 +1127,20 @@ async function saveTask() {
     editorFiles()[0]?.name.replace(/\.\w+$/, "") ||
     "";
   if (!title) {
-    $("#task-form-error").textContent = "Give the task a name.";
+    $("#task-form-error").textContent = editingNote()
+      ? "Write what the note is about."
+      : "Give the task a name.";
     $("#task-text").focus();
     return;
   }
-  const { repeat } = editor;
-  const chosen = $("#task-remind").value;
+  const note = editingNote();
+  const repeat = note ? "" : editor.repeat;
+  const chosen = note ? "" : $("#task-remind").value;
   const remind = chosen
     ? localInputValue(alignToRepeat(repeat, new Date(chosen)))
     : "";
   const current = store.tasks.find((task) => task.id === id);
+  const converted = !!current && note !== !!current.is_note;
   const previous = parseDate(current?.remind_at);
   const changedReminder =
     remind !== (previous ? localInputValue(previous) : "");
@@ -1118,7 +1157,11 @@ async function saveTask() {
         ...(files.ready && repeat !== (current?.repeat ?? "")
           ? { repeat }
           : {}),
-        ...(isNew ? { is_completed: false, completed_at: "" } : {}),
+        // Older servers do not know this field, so only send a change.
+        ...(note !== !!current?.is_note ? { is_note: note } : {}),
+        ...(isNew || converted
+          ? { is_completed: false, completed_at: "" }
+          : {}),
       },
       isNew ? "POST" : "PATCH",
     );
@@ -1138,6 +1181,7 @@ async function saveTask() {
   closeDialog($("#task-dialog"));
   renderTasks();
   syncTasks();
+  if (converted) toast(note ? "Moved to Notes" : "Moved to Tasks");
   if (remind && changedReminder && !push.enabledFor(store.user))
     toast(
       "Reminder saved. This device has notifications off.",
@@ -1591,6 +1635,7 @@ setInterval(() => {
 }, 250);
 renderStudy();
 $("#add-task").addEventListener("click", () => editTask());
+$("#kind").addEventListener("change", renderKind);
 $("#task-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const submit = $("#task-form [type=submit]");

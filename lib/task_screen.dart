@@ -26,6 +26,12 @@ enum TaskView {
     'Nothing to do',
     'Add a task, or paste a screenshot to start one.',
   ),
+  notes(
+    'Notes',
+    Icons.sticky_note_2_outlined,
+    'No notes yet',
+    "Keep anything here that isn't a task. Notes stay until you delete them.",
+  ),
   reminders(
     'Reminders',
     Icons.notifications_none,
@@ -52,9 +58,12 @@ typedef TaskGroup = ({String name, List<AppTask> tasks});
 List<TaskGroup> groupTasks(List<AppTask> tasks, TaskView view, DateTime now) {
   final overdue = <AppTask>[], today = <AppTask>[], anytime = <AppTask>[];
   final upcoming = <AppTask>[], done = <AppTask>[];
+  final notes = <AppTask>[];
   for (final task in tasks) {
     final reminder = task.reminder;
-    if (task.isCompleted) {
+    if (task.isNote) {
+      notes.add(task);
+    } else if (task.isCompleted) {
       done.add(task);
     } else if (reminder == null) {
       anytime.add(task);
@@ -70,11 +79,13 @@ List<TaskGroup> groupTasks(List<AppTask> tasks, TaskView view, DateTime now) {
     list.sort((a, b) => a.reminder!.compareTo(b.reminder!));
   }
   done.sort((a, b) => b.completedAt.compareTo(a.completedAt));
+  notes.sort((a, b) => b.createdAt.compareTo(a.createdAt));
   final timed = [
     (name: 'Overdue', tasks: overdue),
     (name: 'Today', tasks: today),
   ];
   final groups = switch (view) {
+    TaskView.notes => [(name: '', tasks: notes)],
     TaskView.completed => [(name: '', tasks: done)],
     TaskView.reminders => [...timed, (name: 'Upcoming', tasks: upcoming)],
     TaskView.tasks => [
@@ -286,6 +297,8 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
         initialFiles: files,
         ready: _files.ready,
         canRepeat: _repository.canRepeat,
+        canNote: _repository.canNote,
+        startAsNote: _view == TaskView.notes,
         readFile: (file) => _files.read(file, preview: true),
         onOpenFile: _openFile,
         readClipboard: widget.readClipboard,
@@ -298,6 +311,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
     }
     // A sync may have changed other fields while the editor was open.
     final current = _tasks.where((item) => item.id == task?.id).firstOrNull;
+    final converted = task != null && edit.isNote != task.isNote;
     final updated =
         (current ??
                 task ??
@@ -319,6 +333,10 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
               dueAt: edit.dueAt,
               estimatedMinutes: edit.estimatedMinutes,
               category: edit.category,
+              isNote: edit.isNote,
+              // A finished task would otherwise still count, or be cleared away.
+              isCompleted: converted ? false : null,
+              completedAt: converted ? '' : null,
             );
     try {
       for (final file in edit.added) {
@@ -351,8 +369,12 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
             dueAt: updated.dueAt,
             estimatedMinutes: updated.estimatedMinutes,
             category: updated.category,
+            isNote: updated.isNote,
           )
         : _repository.updateTask(updated);
+    if (converted) {
+      _message(edit.isNote ? 'Moved to Notes' : 'Moved to Tasks');
+    }
     if (edit.remindAt.isNotEmpty && edit.remindAt != task?.remindAt) {
       unawaited(_checkPermission());
     }
@@ -402,7 +424,8 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       final today = DateTime.now();
       final caughtUp = _tasks.every((item) {
         final done = DateTime.tryParse(item.completedAt)?.toLocal();
-        return item.isCompleted ||
+        return item.isNote ||
+            item.isCompleted ||
             item.repeat.isNotEmpty &&
                 done != null &&
                 daysBetween(done, today) == 0;
@@ -436,7 +459,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
         .showSnackBar(
           SnackBar(
             width: 380,
-            content: const Text('Task deleted'),
+            content: Text(task.isNote ? 'Note deleted' : 'Task deleted'),
             duration: const Duration(seconds: 6),
             persist: false,
             action: SnackBarAction(label: 'Undo', onPressed: () {}),
@@ -562,9 +585,10 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final visible = _tasks.where((task) => !_deleting.contains(task.id));
-    final open = visible.where((task) => !task.isCompleted);
+    final open = visible.where((task) => !task.isCompleted && !task.isNote);
     final counts = {
       TaskView.tasks: open.length,
+      TaskView.notes: visible.where((task) => task.isNote).length,
       TaskView.reminders: open.where((task) => task.reminder != null).length,
     };
     return CallbackShortcuts(
@@ -596,6 +620,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 _Sidebar(
+                                  views: _views,
                                   view: _view,
                                   counts: counts,
                                   completed: _progress.completedOn(
@@ -616,14 +641,20 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                         ? FloatingActionButtonLocation.endFloat
                         : FloatingActionButtonLocation.centerFloat,
                     floatingActionButton: wide
-                        ? _NewTaskButton(onPressed: _edit)
+                        ? _NewTaskButton(
+                            note: _view == TaskView.notes,
+                            onPressed: _edit,
+                          )
                         : Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: Row(
                               children: [
                                 _assistantButton(),
                                 const Spacer(),
-                                _NewTaskButton(onPressed: _edit),
+                                _NewTaskButton(
+                                  note: _view == TaskView.notes,
+                                  onPressed: _edit,
+                                ),
                               ],
                             ),
                           ),
@@ -656,6 +687,12 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
+  /// Notes appear once the server can store them.
+  List<TaskView> get _views => [
+    for (final view in TaskView.values)
+      if (view != TaskView.notes || _repository.canNote) view,
+  ];
 
   void _changeView(TaskView view) => setState(() {
     _view = view;
@@ -719,7 +756,7 @@ class _TaskScreenState extends State<TaskScreen> with WidgetsBindingObserver {
                     SegmentedButton<TaskView>(
                       showSelectedIcon: false,
                       segments: [
-                        for (final view in TaskView.values)
+                        for (final view in _views)
                           ButtonSegment(value: view, label: Text(view.label)),
                       ],
                       selected: {_view},
@@ -917,7 +954,8 @@ class _Empty extends StatelessWidget {
 }
 
 class _NewTaskButton extends StatelessWidget {
-  const _NewTaskButton({required this.onPressed});
+  const _NewTaskButton({required this.note, required this.onPressed});
+  final bool note;
   final VoidCallback onPressed;
 
   @override
@@ -929,12 +967,13 @@ class _NewTaskButton extends StatelessWidget {
     ),
     onPressed: onPressed,
     icon: const Icon(Icons.add, size: 18),
-    label: const Text('New task'),
+    label: Text(note ? 'New note' : 'New task'),
   );
 }
 
 class _Sidebar extends StatelessWidget {
   const _Sidebar({
+    required this.views,
     required this.view,
     required this.counts,
     required this.completed,
@@ -945,6 +984,7 @@ class _Sidebar extends StatelessWidget {
     required this.graduation,
   });
 
+  final List<TaskView> views;
   final TaskView view;
   final Map<TaskView, int> counts;
   final int completed;
@@ -982,7 +1022,7 @@ class _Sidebar extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 18),
-          for (final item in TaskView.values)
+          for (final item in views)
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
               child: TextButton(
@@ -1021,10 +1061,10 @@ class _Sidebar extends StatelessWidget {
                 child: Column(
                   children: [
                     // The ring gives way in a short window, so Start stays in view.
-                    if (space.maxHeight >= 278) ...[
+                    if (space.maxHeight >= 314) ...[
                       _Goal(
                         completed: completed,
-                        size: (space.maxHeight - 206).clamp(72, 148),
+                        size: (space.maxHeight - 242).clamp(72, 148),
                       ),
                       const SizedBox(height: 8),
                       const _GoalCaption(),
@@ -1222,7 +1262,8 @@ class _TaskRowState extends State<_TaskRow> {
   @override
   Widget build(BuildContext context) {
     final task = widget.task;
-    final done = task.isCompleted;
+    final note = task.isNote;
+    final done = task.isCompleted && !note;
     final reminder = done ? null : task.reminder;
     final due = DateTime.tryParse(task.dueAt)?.toLocal();
     final scheduled = DateTime.tryParse(task.scheduledAt)?.toLocal();
@@ -1275,23 +1316,34 @@ class _TaskRowState extends State<_TaskRow> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Semantics(
-                  label: 'Complete ${task.title}',
-                  child: Checkbox(
-                    value: done,
-                    shape: const CircleBorder(),
-                    side: const BorderSide(
-                      color: Color(0xFF6B6F7A),
-                      width: 1.5,
+              if (note)
+                const SizedBox(
+                  width: 48,
+                  height: 46,
+                  child: Icon(
+                    Icons.sticky_note_2_outlined,
+                    size: 18,
+                    color: HaloColors.muted,
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Semantics(
+                    label: 'Complete ${task.title}',
+                    child: Checkbox(
+                      value: done,
+                      shape: const CircleBorder(),
+                      side: const BorderSide(
+                        color: Color(0xFF6B6F7A),
+                        width: 1.5,
+                      ),
+                      activeColor: HaloColors.good,
+                      checkColor: HaloColors.background,
+                      onChanged: (value) => widget.onChanged(value ?? false),
                     ),
-                    activeColor: HaloColors.good,
-                    checkColor: HaloColors.background,
-                    onChanged: (value) => widget.onChanged(value ?? false),
                   ),
                 ),
-              ),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1301,7 +1353,7 @@ class _TaskRowState extends State<_TaskRow> {
                       Text.rich(
                         TextSpan(
                           children: [
-                            if (task.priority == TaskPriority.high)
+                            if (!note && task.priority == TaskPriority.high)
                               const WidgetSpan(
                                 alignment: PlaceholderAlignment.middle,
                                 child: Padding(
@@ -1322,7 +1374,8 @@ class _TaskRowState extends State<_TaskRow> {
                           height: 1.45,
                           letterSpacing: -.15,
                           fontWeight: FontWeight.w500,
-                          color: done || task.priority == TaskPriority.low
+                          color:
+                              done || !note && task.priority == TaskPriority.low
                               ? HaloColors.muted
                               : HaloColors.text,
                           decoration: done ? TextDecoration.lineThrough : null,

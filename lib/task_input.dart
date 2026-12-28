@@ -143,6 +143,7 @@ class TaskEdit {
     required this.dueAt,
     required this.estimatedMinutes,
     required this.category,
+    this.isNote = false,
     required this.added,
     required this.removed,
     this.delete = false,
@@ -156,6 +157,7 @@ class TaskEdit {
   final String dueAt;
   final int estimatedMinutes;
   final String category;
+  final bool isNote;
   final List<NewFile> added;
   final Set<String> removed;
   final bool delete;
@@ -169,6 +171,8 @@ class TaskEditor extends StatefulWidget {
     this.initialFiles = const [],
     required this.ready,
     this.canRepeat = false,
+    this.canNote = false,
+    this.startAsNote = false,
     required this.readFile,
     required this.onOpenFile,
     this.readClipboard = clipboardFiles,
@@ -183,6 +187,12 @@ class TaskEditor extends StatefulWidget {
 
   /// Whether the server can store repeating reminders.
   final bool canRepeat;
+
+  /// Whether the server can store notes.
+  final bool canNote;
+
+  /// Whether something new begins as a note.
+  final bool startAsNote;
   final Future<Uint8List> Function(TaskFile file) readFile;
   final ValueChanged<TaskFile> onOpenFile;
   final Future<List<NewFile>> Function() readClipboard;
@@ -205,6 +215,8 @@ class _TaskEditorState extends State<TaskEditor> {
   late String _repeat = parseRepeat(widget.task?.repeat ?? '') == null
       ? ''
       : widget.task!.repeat;
+  late bool _note =
+      widget.task?.isNote ?? (widget.canNote && widget.startAsNote);
   bool _customRepeat = false;
   int _reminderAsked = 0;
   final _every = TextEditingController();
@@ -291,7 +303,11 @@ class _TaskEditorState extends State<TaskEditor> {
     final minutes = int.tryParse(_minutes.text);
     if (!delete) {
       if (title.isEmpty) {
-        setState(() => _error = 'Give the task a name.');
+        setState(
+          () => _error = _note
+              ? 'Write what the note is about.'
+              : 'Give the task a name.',
+        );
         return;
       }
       if (_scheduling && (minutes == null || minutes < 0 || minutes > 10080)) {
@@ -301,7 +317,7 @@ class _TaskEditorState extends State<TaskEditor> {
     }
     // Keep the stored text when the time is unchanged, so it is not a new edit.
     final task = widget.task;
-    final reminder = _reminder == null
+    final reminder = _note || _reminder == null
         ? null
         : alignToRepeat(_repeat, _reminder!);
     Navigator.of(context).pop(
@@ -316,6 +332,7 @@ class _TaskEditorState extends State<TaskEditor> {
         dueAt: _due?.toUtc().toIso8601String() ?? '',
         estimatedMinutes: minutes ?? 0,
         category: _category.text.trim(),
+        isNote: _note,
         added: [
           for (final file in _added) (name: file.name, bytes: file.bytes!),
         ],
@@ -350,15 +367,35 @@ class _TaskEditorState extends State<TaskEditor> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          widget.task == null ? 'New task' : 'Edit task',
-                          style: Theme.of(context).dialogTheme.titleTextStyle,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${widget.task == null ? 'New' : 'Edit'} ${_note ? 'note' : 'task'}',
+                                style: Theme.of(context)
+                                    .dialogTheme
+                                    .titleTextStyle,
+                              ),
+                            ),
+                            if (widget.canNote) _kindSwitch(),
+                          ],
                         ),
                         const SizedBox(height: 14),
                         _content(),
                         const SizedBox(height: 18),
-                        ..._reminderFields(now),
-                        if (!widget.ready)
+                        if (_note && _reminder != null)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              'Notes have no reminder, so saving removes the one you set.',
+                              style: TextStyle(
+                                color: HaloColors.muted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        if (!_note) ..._reminderFields(now),
+                        if (!_note && !widget.ready)
                           const Padding(
                             padding: EdgeInsets.only(bottom: 12),
                             child: Text(
@@ -369,12 +406,13 @@ class _TaskEditorState extends State<TaskEditor> {
                               ),
                             ),
                           ),
-                        _FieldRow(
-                          icon: Icons.flag_outlined,
-                          label: 'Priority',
-                          child: _priorityPicker(),
-                        ),
-                        if (_scheduling) ..._schedulingFields(now),
+                        if (!_note)
+                          _FieldRow(
+                            icon: Icons.flag_outlined,
+                            label: 'Priority',
+                            child: _priorityPicker(),
+                          ),
+                        if (_scheduling && !_note) ..._schedulingFields(now),
                       ],
                     ),
                   ),
@@ -388,7 +426,22 @@ class _TaskEditorState extends State<TaskEditor> {
     );
   }
 
-  /// The task and its notes in separate, labelled boxes, then the files.
+  Widget _kindSwitch() => SegmentedButton<bool>(
+    showSelectedIcon: false,
+    style: SegmentedButton.styleFrom(
+      visualDensity: VisualDensity.compact,
+      selectedBackgroundColor: HaloColors.action,
+      selectedForegroundColor: Colors.white,
+    ),
+    segments: const [
+      ButtonSegment(value: false, label: Text('Task')),
+      ButtonSegment(value: true, label: Text('Note')),
+    ],
+    selected: {_note},
+    onSelectionChanged: (value) => setState(() => _note = value.single),
+  );
+
+  /// The task and its details in separate, labelled boxes, then the files.
   Widget _content() {
     Widget field(String label, TextField box) => MergeSemantics(
       child: Column(
@@ -407,7 +460,7 @@ class _TaskEditorState extends State<TaskEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         field(
-          'Task',
+          _note ? 'Note' : 'Task',
           TextField(
             controller: _title,
             autofocus: widget.task == null,
@@ -416,23 +469,25 @@ class _TaskEditorState extends State<TaskEditor> {
             onSubmitted: (_) => _save(),
             contextMenuBuilder: _contextMenu,
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-            decoration: const InputDecoration(
-              hintText: 'What do you need to do?',
+            decoration: InputDecoration(
+              hintText: _note
+                  ? 'What is this about?'
+                  : 'What do you need to do?',
               counterText: '',
             ),
           ),
         ),
         const SizedBox(height: 14),
         field(
-          'Notes',
+          'Details',
           TextField(
             controller: _notes,
-            minLines: 3,
-            maxLines: 8,
+            minLines: _note ? 7 : 3,
+            maxLines: _note ? 14 : 8,
             maxLength: 4000,
             contextMenuBuilder: _contextMenu,
-            decoration: const InputDecoration(
-              hintText: 'Add details (optional)',
+            decoration: InputDecoration(
+              hintText: _note ? 'Write anything' : 'Add details (optional)',
               counterText: '',
             ),
           ),
@@ -529,7 +584,11 @@ class _TaskEditorState extends State<TaskEditor> {
             const SizedBox(width: 8),
             FilledButton(
               onPressed: _save,
-              child: Text(widget.task == null ? 'Add task' : 'Save'),
+              child: Text(
+                widget.task == null
+                    ? (_note ? 'Add note' : 'Add task')
+                    : 'Save',
+              ),
             ),
           ],
         ),

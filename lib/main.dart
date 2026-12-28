@@ -139,6 +139,7 @@ class AppTask {
     this.scheduledAt = '',
     this.remindAt = '',
     this.repeat = '',
+    this.isNote = false,
   });
 
   final String id;
@@ -157,6 +158,9 @@ class AppTask {
   /// See repeat.dart. Empty for a task that happens once.
   final String repeat;
 
+  /// A note is never due or done, and is kept until it is deleted.
+  final bool isNote;
+
   DateTime? get reminder => DateTime.tryParse(remindAt)?.toLocal();
 
   AppTask copyWith({
@@ -173,6 +177,7 @@ class AppTask {
     String? scheduledAt,
     String? remindAt,
     String? repeat,
+    bool? isNote,
   }) {
     return AppTask(
       id: id ?? this.id,
@@ -188,6 +193,7 @@ class AppTask {
       scheduledAt: scheduledAt ?? this.scheduledAt,
       remindAt: remindAt ?? this.remindAt,
       repeat: repeat ?? this.repeat,
+      isNote: isNote ?? this.isNote,
     );
   }
 
@@ -206,6 +212,7 @@ class AppTask {
       scheduledAt: record.getStringValue('scheduled_at'),
       remindAt: record.getStringValue('remind_at'),
       repeat: record.getStringValue('repeat'),
+      isNote: record.getBoolValue('is_note'),
     );
   }
 
@@ -226,6 +233,7 @@ class AppTask {
       scheduledAt: map['scheduled_at']?.toString() ?? '',
       remindAt: map['remind_at']?.toString() ?? '',
       repeat: map['repeat']?.toString() ?? '',
+      isNote: map['is_note'] == true,
     );
   }
 
@@ -240,6 +248,7 @@ class AppTask {
       'created_at': createdAt,
       'remind_at': remindAt,
       'repeat': repeat,
+      'is_note': isNote,
       ...schedulingBody(),
     };
   }
@@ -260,6 +269,7 @@ class AppTask {
       'completed_at': completedAt,
       'remind_at': remindAt,
       'repeat': repeat,
+      'is_note': isNote,
       'user': userId,
       if (const bool.fromEnvironment('TASK_SCHEDULING_ENABLED'))
         ...schedulingBody(),
@@ -345,6 +355,11 @@ class TaskRepository {
 
   /// Whether the server has been seen to store repeating reminders.
   bool get canRepeat => _cacheBox.get(_repeatKey) == true;
+
+  String get _notesKey => 'notes-ready:$userId';
+
+  /// Whether the server has been seen to store notes.
+  bool get canNote => _cacheBox.get(_notesKey) == true;
 
   String get _localRemindersKey => 'local-reminders:$userId';
 
@@ -463,6 +478,9 @@ class TaskRepository {
       if (!canRepeat && records.any((r) => r.data.containsKey('repeat'))) {
         await _cacheBox.put(_repeatKey, true);
       }
+      if (!canNote && records.any((r) => r.data.containsKey('is_note'))) {
+        await _cacheBox.put(_notesKey, true);
+      }
       final merged = await _withReminders(records);
       for (final entry in _changes()) {
         final change = entry.value;
@@ -494,6 +512,7 @@ class TaskRepository {
     String scheduledAt = '',
     String remindAt = '',
     String repeat = '',
+    bool isNote = false,
     String? id,
   }) => _serial(() async {
     final task = AppTask(
@@ -510,6 +529,7 @@ class TaskRepository {
       scheduledAt: scheduledAt,
       remindAt: remindAt,
       repeat: repeat,
+      isNote: isNote,
     );
     await _upsert(task);
     await _pendingBox.put(_key(task.id), {
@@ -556,7 +576,7 @@ class TaskRepository {
       );
       final body = task.toServerBody(userId!);
       // Edits queued by a version without these must not clear them.
-      for (final field in const ['remind_at', 'repeat']) {
+      for (final field in const ['remind_at', 'repeat', 'is_note']) {
         if (!(entry.value['task'] as Map).containsKey(field)) {
           body.remove(field);
         }

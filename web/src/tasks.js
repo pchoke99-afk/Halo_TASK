@@ -7,6 +7,7 @@ const taskFields = [
   "completed_at",
   "remind_at",
   "repeat",
+  "is_note",
 ];
 
 /** PocketBase writes dates with a space, which Safari does not parse. */
@@ -51,13 +52,21 @@ const finishedOn = (task, day) => {
 };
 /** Nothing left to do for this task today. */
 export const isSettled = (task, now = new Date()) =>
-  task.is_completed || finishedOn(task, localDay(now));
+  task.is_note || task.is_completed || finishedOn(task, localDay(now));
+
+/** Notes share the tasks collection but are never due or done. Newest first;
+ *  one that has not reached the server yet has no date and leads. */
+export const listNotes = (tasks) =>
+  tasks
+    .filter((task) => task.is_note)
+    .sort((a, b) => (b.created || "9").localeCompare(a.created || "9"));
 
 /** Open tasks in the order they need attention, plus today's completions. */
 export function groupTasks(tasks, now = new Date()) {
   const groups = { overdue: [], today: [], tasks: [], upcoming: [], done: [] };
   const byReminder = (a, b) => parseDate(a.remind_at) - parseDate(b.remind_at);
   for (const task of tasks) {
+    if (task.is_note) continue;
     const reminder = parseDate(task.remind_at);
     if (task.is_completed) {
       const completed = parseDate(task.completed_at);
