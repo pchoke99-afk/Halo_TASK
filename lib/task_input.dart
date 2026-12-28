@@ -388,26 +388,26 @@ class _TaskEditorState extends State<TaskEditor> {
     );
   }
 
-  /// The name, notes and files in one box, with the ways to add an image.
+  /// The task and its notes in separate, labelled boxes, then the files.
   Widget _content() {
-    const plain = InputDecoration(
-      filled: false,
-      border: InputBorder.none,
-      enabledBorder: InputBorder.none,
-      focusedBorder: InputBorder.none,
-      contentPadding: EdgeInsets.zero,
-      counterText: '',
-    );
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0x990A0B0F),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: HaloColors.lineStrong),
-      ),
+    Widget field(String label, TextField box) => MergeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          box,
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        field(
+          'Task',
           TextField(
             controller: _title,
             autofocus: widget.task == null,
@@ -416,20 +416,29 @@ class _TaskEditorState extends State<TaskEditor> {
             onSubmitted: (_) => _save(),
             contextMenuBuilder: _contextMenu,
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-            decoration: plain.copyWith(hintText: 'Task name'),
+            decoration: const InputDecoration(
+              hintText: 'What do you need to do?',
+              counterText: '',
+            ),
           ),
-          const SizedBox(height: 12),
+        ),
+        const SizedBox(height: 14),
+        field(
+          'Notes',
           TextField(
             controller: _notes,
             minLines: 3,
             maxLines: 8,
             maxLength: 4000,
             contextMenuBuilder: _contextMenu,
-            decoration: plain.copyWith(hintText: 'Notes'),
+            decoration: const InputDecoration(
+              hintText: 'Add details (optional)',
+              counterText: '',
+            ),
           ),
-          if (widget.ready) ..._attachments(),
-        ],
-      ),
+        ),
+        if (widget.ready) ..._attachments(),
+      ],
     );
   }
 

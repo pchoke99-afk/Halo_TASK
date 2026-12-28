@@ -341,6 +341,7 @@
         <h2 id="task-dialog-title" tabindex="-1" autofocus>New task</h2>
         <input id="task-id" type="hidden" />
         <div class="task-content">
+          <label class="field-name" for="task-text">Task</label>
           <!-- A textarea with no "name" or "title" about it: iPhone otherwise
                offers to fill in a contact, whatever autocomplete says. -->
           <textarea
@@ -348,16 +349,15 @@
             rows="1"
             maxlength="200"
             placeholder="What do you need to do?"
-            aria-label="Task"
             autocomplete="off"
             enterkeyhint="done"
           ></textarea>
+          <label class="field-name" for="task-description">Notes</label>
           <textarea
             id="task-description"
-            rows="3"
+            rows="2"
             maxlength="4000"
-            placeholder="Notes"
-            aria-label="Notes"
+            placeholder="Add details (optional)"
           ></textarea>
           <div id="task-files">
             <div id="file-list" class="file-list"></div>
