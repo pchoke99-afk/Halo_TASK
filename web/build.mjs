@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -88,10 +88,21 @@ async function hashDirectory(directory) {
   }
 }
 await hashDirectory(dest);
-const worker = (await readFile(path.join(root, "sw.js"), "utf8")).replace(
-  "__BUILD_ID__",
-  hash.digest("hex").slice(0, 16),
+const build = hash.digest("hex").slice(0, 16);
+// Give each build's code its own address. Safari can keep a script in memory
+// across an update, and must never pair a new page with the previous code.
+const folder = `v-${build}`;
+await mkdir(path.join(dest, folder));
+for (const name of ["src", "styles.css"])
+  await rename(path.join(dest, name), path.join(dest, folder, name));
+const page = await readFile(path.join(dest, "index.html"), "utf8");
+await writeFile(
+  path.join(dest, "index.html"),
+  page.replace(/(href|src)="\.?\/(src\/|styles\.css)/g, `$1="/${folder}/$2`),
 );
+const worker = (await readFile(path.join(root, "sw.js"), "utf8"))
+  .replace("__BUILD_ID__", build)
+  .replace(/"\/(src\/|styles\.css)/g, `"/${folder}/$1`);
 await writeFile(path.join(dest, "sw.js"), worker);
 console.log(
   "Built web/dist with locally hosted OCR. No credentials are bundled.",

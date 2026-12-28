@@ -182,7 +182,7 @@ chown -R "$owner" "$services/sync-task-web"
 cd "$services/sync-task-web"
 docker compose -p sync-task-web up -d --no-deps web
 sleep 2
-wait_for http://127.0.0.1:8081/src/study.js || fail 'The web app did not start.'
+wait_for http://127.0.0.1:8081/sw.js || fail 'The web app did not start.'
 # A made-up sign-in must be refused by PocketBase, which proves the whole path works.
 case $(status -X POST -H 'Authorization: Bearer invalid' -d '{}' http://127.0.0.1:8081/push/test) in
   401) ;;
