@@ -391,13 +391,13 @@ export function placement(width, height, mode) {
   };
 }
 
-function prepare(canvas) {
+function prepare(canvas, picky) {
   // A computer drawing this without a graphics chip keeps the still artwork.
   const gl = canvas.getContext("webgl", {
     alpha: false,
     antialias: false,
     depth: false,
-    failIfMajorPerformanceCaveat: true,
+    failIfMajorPerformanceCaveat: picky,
     powerPreference: "low-power",
   });
   if (!gl) return null;
@@ -475,13 +475,13 @@ export function startHalo(backdrop, { onlyFocus = false } = {}) {
   let slow = 0;
   let focus = false;
   let held = false;
+  let retries = 3;
 
   const seen = () =>
     !document.hidden && (touch.matches || document.hasFocus());
   const moving = () => draw && seen() && !held && !still.matches;
-  // The ring turns slowly, so a few frames a second look smooth. Behind the
-  // timer it turns at half speed and needs only half as many.
-  const pace = () => (focus ? 100 : 66);
+  // The ring turns slowly, so a few frames a second look smooth.
+  const pace = 66;
 
   function tick(now) {
     frame = 0;
@@ -489,9 +489,9 @@ export function startHalo(backdrop, { onlyFocus = false } = {}) {
     const late = now - last;
     last = now;
     if (moving() && late < 1000)
-      seconds += (late / 1000) * (focus ? 0.5 : 1);
+      seconds += (late / 1000) * (focus ? 2 : 1);
     // Struggling graphics get a softer picture rather than a sluggish app.
-    slow = late > pace() * 2 && late < 2000 ? slow + 1 : 0;
+    slow = late > pace * 2 && late < 2000 ? slow + 1 : 0;
     if (slow > 12 && sharpness > 0.4) {
       sharpness *= 0.7;
       slow = 0;
@@ -501,7 +501,7 @@ export function startHalo(backdrop, { onlyFocus = false } = {}) {
       focus ? "focus" : phone.matches ? "phone" : "computer",
       sharpness,
     );
-    if (moving()) timer = setTimeout(wake, pace() - 10);
+    if (moving()) timer = setTimeout(wake, pace - 10);
   }
   /** Draws once, and carries on from there if the ring may move. */
   function wake() {
@@ -528,14 +528,16 @@ export function startHalo(backdrop, { onlyFocus = false } = {}) {
     if (document.hidden || (onlyFocus && !focus)) return;
     const mine = (canvas = document.createElement("canvas"));
     backdrop.append(canvas);
-    draw = prepare(canvas);
+    draw = prepare(canvas, !touch.matches);
     if (!draw) {
       stop();
       return;
     }
     // Phones may take the graphics away while the app is in the background.
     canvas.addEventListener("webglcontextlost", () => {
-      if (canvas === mine) stop();
+      if (canvas !== mine) return;
+      stop();
+      if (retries-- > 0) setTimeout(start, 1000);
     });
     backdrop.classList.add("moving");
     wake();
@@ -554,6 +556,7 @@ export function startHalo(backdrop, { onlyFocus = false } = {}) {
       focus = on;
       if (!onlyFocus) return wake();
       if (!on) return stop();
+      retries = 3;
       // Preparing the artwork takes a moment, so the timer appears first.
       setTimeout(start, 400);
     },

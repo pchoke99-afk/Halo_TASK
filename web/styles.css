@@ -808,9 +808,31 @@ dialog::backdrop {
 .focusing .backdrop {
   background: #000;
 }
+/* If the live ring can't be drawn, its picture drifts there instead. */
+.focusing .backdrop:not(.moving)::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  background: url("/halo-phone.webp") center / cover no-repeat;
+  opacity: 0.6;
+  animation: drift 40s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  from {
+    transform: translate(-5%, -3%) scale(1.05);
+  }
+  to {
+    transform: translate(5%, 3%) scale(1.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .focusing .backdrop::before {
+    animation: none !important;
+  }
+}
 .focusing .backdrop canvas {
   height: 100%;
-  opacity: 0.56;
+  opacity: 0.85;
   mask-image: none;
   -webkit-mask-image: none;
 }
