@@ -35,12 +35,50 @@ jobs:
         run: |
           $release = 'build/windows/x64/runner/Release'
           if (!(Test-Path "$release/sync_task_app.exe")) { throw 'Windows executable is missing' }
+          # Carry Microsoft's C++ runtime along, so a new PC needs nothing else.
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" -Directory | Select-Object -Last 1
+          if (!$crt) { throw 'The C++ runtime was not found' }
+          Copy-Item "$crt/msvcp140*.dll", "$crt/vcruntime140*.dll" $release
           Copy-Item docs/WINDOWS.md "$release/README.md"
           Compress-Archive -Path "$release/*" -DestinationPath Sync-Task-Windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Sync-Task-Windows-x64
           path: Sync-Task-Windows-x64.zip
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          & $iscc /Q "/DVersion=1.0.${{ github.run_number }}" windows/installer.iss
+          if ($LASTEXITCODE) { throw 'The installer did not build' }
+      - name: Install it, open Halo, install over it and uninstall
+        shell: pwsh
+        run: |
+          $app = "$env:LOCALAPPDATA/Programs/Halo"
+          foreach ($round in 1, 2) {
+            $setup = Start-Process installer/Halo-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+            if ($setup.ExitCode) { throw "Install $round failed: $($setup.ExitCode)" }
+          }
+          if (!(Test-Path "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/Halo.lnk")) { throw 'No Start menu shortcut' }
+          $halo = Start-Process "$app/sync_task_app.exe" -PassThru
+          Start-Sleep 15
+          if ($halo.HasExited) { throw "Halo closed by itself: $($halo.ExitCode)" }
+          $halo.Refresh()
+          "Window: $($halo.MainWindowTitle)"
+          Stop-Process $halo
+          $halo.WaitForExit()
+          Start-Process "$app/unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          Start-Sleep 3
+          if (Test-Path "$app/sync_task_app.exe") { throw 'Uninstall left Halo behind' }
+          Get-FileHash installer/Halo-Setup.exe | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Halo-Setup
+          path: installer/Halo-Setup.exe
           retention-days: 30
           if-no-files-found: error
 

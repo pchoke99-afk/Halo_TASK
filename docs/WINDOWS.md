@@ -3,14 +3,13 @@
 ## Download
 
 1. Open https://github.com/pchoke99-afk/Halo_TASK/actions/workflows/windows.yml.
-2. Select a successful **Desktop builds** run for the branch you want. While the changes are under review, choose `feature/ai-assistant-sahur`.
-3. Sign in to GitHub and download **Sync-Task-Windows-x64** under Artifacts.
-4. Extract the downloaded archive and then extract `Sync-Task-Windows-x64.zip`. Keep the entire extracted folder together: the `.exe`, DLLs, and `data` directory are all required.
-5. Run `sync_task_app.exe`. This portable ZIP is for Windows x64; it is not a Store installer and is not code-signed.
+2. Select the newest successful **Desktop builds** run.
+3. Sign in to GitHub and download **Halo-Setup** under Artifacts.
+4. Open the download and run `Halo-Setup.exe`. It installs for your Windows account only, adds Halo to the Start menu, and keeps your tasks and sign-in when you install a newer version over it. It is for Windows x64 and is not code-signed, so Windows may ask before running it.
+
+**Sync-Task-Windows-x64** holds the same app as a folder to run without installing.
 
 Artifacts expire after 30 days. After this workflow is merged to `main`, use **Run workflow** to make a fresh download if necessary. Never disable Windows security protections to run an unexpected file.
-
-If Windows reports a missing Visual C++ runtime, install Microsoft's official x64 redistributable: https://aka.ms/vs/17/release/vc_redist.x64.exe.
 
 ## Connect to your existing server
 
