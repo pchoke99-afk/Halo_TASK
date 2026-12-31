@@ -69,6 +69,26 @@ jobs:
           if ($halo.HasExited) { throw "Halo closed by itself: $($halo.ExitCode)" }
           $halo.Refresh()
           "Window: $($halo.MainWindowTitle)"
+          # Opening Halo again must show the same one, not a second blank window.
+          $again = Start-Process "$app/sync_task_app.exe" -PassThru
+          if (!$again.WaitForExit(10000)) { throw 'A second copy of Halo stayed open' }
+          $halo.Refresh()
+          if ($halo.HasExited) { throw 'Opening Halo again closed the first one' }
+          # The window must show something: a blank one is a single flat color.
+          Add-Type -AssemblyName System.Drawing
+          Add-Type 'using System; using System.Runtime.InteropServices; public struct Box { public int L, T, R, B; } public static class Win { [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Box b); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
+          $box = New-Object Box
+          [void][Win]::SetForegroundWindow($halo.MainWindowHandle)
+          [void][Win]::GetWindowRect($halo.MainWindowHandle, [ref]$box)
+          Start-Sleep 2
+          $picture = New-Object Drawing.Bitmap ($box.R - $box.L), ($box.B - $box.T)
+          [Drawing.Graphics]::FromImage($picture).CopyFromScreen($box.L, $box.T, 0, 0, $picture.Size)
+          $colors = @{}
+          for ($x = 40; $x -lt $picture.Width - 40; $x += 9) {
+            for ($y = 60; $y -lt $picture.Height - 60; $y += 9) { $colors[$picture.GetPixel($x, $y).ToArgb()] = 1 }
+          }
+          "Picture: $($picture.Width)x$($picture.Height), $($colors.Count) colors"
+          if ($colors.Count -lt 10) { throw 'The Halo window is blank' }
           Stop-Process $halo
           $halo.WaitForExit()
           Start-Process "$app/unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait

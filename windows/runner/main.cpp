@@ -7,6 +7,21 @@
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  // Only one Halo can hold the saved tasks, so opening it again shows the one
+  // already open. If that one has no window yet or is closing, wait for it.
+  HANDLE only_one = ::CreateMutexW(nullptr, FALSE, L"Halo.Tasks.Desktop");
+  if (only_one && ::WaitForSingleObject(only_one, 0) == WAIT_TIMEOUT) {
+    HWND open = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Halo");
+    if (open) {
+      if (::IsIconic(open)) ::ShowWindow(open, SW_RESTORE);
+      ::SetForegroundWindow(open);
+      return EXIT_SUCCESS;
+    }
+    if (::WaitForSingleObject(only_one, 5000) == WAIT_TIMEOUT) {
+      return EXIT_SUCCESS;
+    }
+  }
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {

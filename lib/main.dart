@@ -3,6 +3,7 @@ import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:pocketbase/pocketbase.dart';
 
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 import 'dart:math';
 
 import 'app_theme.dart';
@@ -33,35 +34,25 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await HaloBackdrop.load();
-  await Hive.initFlutter();
-  await Hive.openBox(tasksCacheBoxName);
-  await Hive.openBox(pendingChangesBoxName);
-  await Hive.openBox(taskFilesBoxName);
+  try {
+    await openTaskStorage();
+  } catch (error) {
+    debugPrint('Task storage unavailable: $error');
+    runApp(
+      const StartupProblem(
+        'Halo could not open your saved tasks. Another copy of Halo may still be open. Close it, then try again. Your tasks are safe.',
+      ),
+    );
+    return;
+  }
 
   AuthStore authStore;
   try {
     authStore = await createAuthStore();
   } catch (_) {
     runApp(
-      MaterialApp(
-        theme: appTheme,
-        home: Scaffold(
-          body: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Secure sign-in storage could not be opened. Unlock your device and try again. Your task data has been preserved.',
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(onPressed: main, child: const Text('Try again')),
-                ],
-              ),
-            ),
-          ),
-        ),
+      const StartupProblem(
+        'Secure sign-in storage could not be opened. Unlock your device and try again. Your task data has been preserved.',
       ),
     );
     return;
@@ -69,6 +60,59 @@ Future<void> main() async {
 
   pb = PocketBase(pocketBaseUrl, authStore: authStore);
   runApp(const SyncTaskApp());
+}
+
+/// Opens the tasks saved on this computer. Only one copy of Halo can hold them,
+/// so a copy that is just closing gets a moment to let go.
+Future<void> openTaskStorage({
+  Future<void> Function()? open,
+  Duration wait = const Duration(milliseconds: 500),
+}) async {
+  for (var tries = 5; ; tries--) {
+    try {
+      return await (open ?? _openBoxes)();
+    } on FileSystemException {
+      if (tries <= 1) rethrow;
+      await Future<void>.delayed(wait);
+    }
+  }
+}
+
+Future<void> _openBoxes() async {
+  await Hive.initFlutter();
+  await Hive.openBox(tasksCacheBoxName);
+  await Hive.openBox(pendingChangesBoxName);
+  await Hive.openBox(taskFilesBoxName);
+}
+
+/// Says what went wrong before Halo could start, instead of a blank window.
+class StartupProblem extends StatelessWidget {
+  const StartupProblem(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    theme: appTheme,
+    home: Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(message, textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton(onPressed: main, child: const Text('Try again')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class SyncTaskApp extends StatelessWidget {
