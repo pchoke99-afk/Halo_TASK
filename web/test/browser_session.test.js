@@ -64,7 +64,7 @@ test("Logout removes both login stores without removing offline task edits", () 
     "offline draft",
   );
 });
-test("Remembered login has a fixed 30-day limit that refresh does not extend", () => {
+test("Using Halo keeps a remembered login; 30 unused days end it", () => {
   let time = 1000000;
   const persistent = storage(),
     transient = storage(),
@@ -72,7 +72,16 @@ test("Remembered login has a fixed 30-day limit that refresh does not extend", (
   const store = new BrowserSessionStore({ persistent, transient, now });
   store.save(session, true);
   time += 29 * 86400000;
-  store.save({ ...session, token: "synthetic-refreshed-token" });
+  // Reopening with the same token is not a renewal.
+  const reopened = new BrowserSessionStore({ persistent, transient, now });
+  reopened.save(reopened.load());
+  assert.equal(reopened.expiresAt, store.expiresAt);
+  reopened.save({ ...session, token: "synthetic-refreshed-token" });
+  time += 29 * 86400000;
+  assert.equal(
+    new BrowserSessionStore({ persistent, transient, now }).load().token,
+    "synthetic-refreshed-token",
+  );
   time += 2 * 86400000;
   assert.equal(
     new BrowserSessionStore({ persistent, transient, now }).load(),

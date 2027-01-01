@@ -23,7 +23,10 @@ function minimalSession(value) {
   return { token: value.token, record: { id: value.record.id } };
 }
 
-/** Remembering is opt-in; PocketBase still validates expiry and revocation on every restore. */
+/**
+ * A remembered sign-in lasts 30 days from the last time the server renewed it.
+ * PocketBase still validates expiry and revocation on every restore.
+ */
 export class BrowserSessionStore {
   constructor({
     persistent = null,
@@ -35,6 +38,7 @@ export class BrowserSessionStore {
     this.now = now;
     this.remember = false;
     this.expiresAt = null;
+    this.token = null;
   }
 
   load() {
@@ -59,6 +63,7 @@ export class BrowserSessionStore {
       ) {
         this.remember = true;
         this.expiresAt = saved.expiresAt;
+        this.token = session.token;
         return session;
       }
       this.persistent?.removeItem(REMEMBER_KEY);
@@ -73,7 +78,8 @@ export class BrowserSessionStore {
     if (!session)
       throw new Error("Invalid sign-in response. Please sign in again.");
     const expiry = remember
-      ? this.remember && this.expiresAt
+      ? // Only a new token, which the server issues, restarts the 30 days.
+        this.remember && this.expiresAt && this.token === session.token
         ? this.expiresAt
         : this.now() + MAX_AGE
       : null;
@@ -92,6 +98,7 @@ export class BrowserSessionStore {
       }
       this.remember = remember;
       this.expiresAt = expiry;
+      this.token = session.token;
     } catch {
       this.clear();
       throw new Error(
@@ -121,5 +128,6 @@ export class BrowserSessionStore {
     }
     this.remember = false;
     this.expiresAt = null;
+    this.token = null;
   }
 }

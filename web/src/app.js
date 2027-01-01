@@ -171,7 +171,7 @@ function logout() {
   $("#tasks").replaceChildren();
   renderedTasks = "";
   browserSession.clear(signedOutUser);
-  $("#remember-me").checked = false;
+  $("#remember-me").checked = true;
   document.querySelectorAll("dialog[open]").forEach(closeDialog);
   $("#task-view").hidden = true;
   $("#login-view").hidden = false;
