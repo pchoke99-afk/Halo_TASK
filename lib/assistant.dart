@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:pocketbase/pocketbase.dart';
 
+import 'reminder_format.dart';
 import 'app_theme.dart';
 import 'assistant_media.dart';
 import 'assistant_rings.dart';
@@ -31,8 +32,15 @@ String fieldLabel(dynamic name) =>
       'estimated_minutes': 'Estimated minutes',
       'category': 'Category',
       'scheduled_at': 'Scheduled start',
+      'remind_at': 'Reminder',
     }[name] ??
     'Details';
+String fieldValue(String name, dynamic value) {
+  final date = name.endsWith('_at') ? DateTime.tryParse('$value') : null;
+  if (date != null) return formatReminder(date.toLocal(), DateTime.now());
+  return '$value'.isEmpty ? 'None' : '$value';
+}
+
 String proposalStatus(dynamic status) =>
     const {
       'pending': 'Awaiting confirmation',
@@ -695,7 +703,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                                             .entries
                                             .map(
                                               (e) => Text(
-                                                '${fieldLabel(e.key)}: ${e.value.toString().isEmpty ? 'None' : e.value}',
+                                                '${fieldLabel(e.key)}: ${fieldValue(e.key, e.value)}',
                                               ),
                                             ),
                                     ],

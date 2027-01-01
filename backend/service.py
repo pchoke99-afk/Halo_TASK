@@ -14,6 +14,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import quick as quick_requests
+
 
 class Error(Exception):
     def __init__(self, status, message):
@@ -47,7 +49,7 @@ def date(value):
 
 
 def fields(value, create=False):
-    allowed = {'title', 'description', 'priority', 'due_at', 'estimated_minutes', 'category', 'scheduled_at'}
+    allowed = {'title', 'description', 'priority', 'due_at', 'estimated_minutes', 'category', 'scheduled_at', 'remind_at'}
     if not isinstance(value, dict) or set(value) - allowed:
         raise Error(400, 'Unsupported task fields.')
     result = {}
@@ -261,11 +263,6 @@ class Provider:
             'Return a JSON object with answer and operations, following the supplied schema. '
             'For questions, answer or ask for missing details and return operations: []. '
             'For requested task creation or changes, return the corresponding operations. '
-            'If the user mentions something to do, buy or remember, return one create_task per thing right away, '
-            'copying any details they gave into the description. A date, time or duration is never required, so do not ask for one. '
-            'You cannot set alarms; if they want a reminder time, say they can set it on the task in Halo. '
-            'If they say they finished a listed task, return complete_task for it. '
-            'When asked what to do first, name a task from the task data. '
             'create_task arguments contain fields; update_task contains task_id and fields; '
             'complete_task and delete_task contain task_id. Use only actual task IDs from task data. '
             'Never fabricate IDs or infer approval. These operations are proposals, never saved changes. '
@@ -408,6 +405,9 @@ class Assistant:
         availability = calendar_availability(body.get('calendar_availability'))
         zone = text(body.get('time_zone', 'UTC'), 80)
         now = date(body.get('local_time')) or dt.datetime.now(dt.timezone.utc).isoformat()
+        quick = self.quick(pb, body, message)
+        if quick:
+            return quick
         self.store.limit('user-hour:' + pb.user + ':' + str(int(time.time() / 3600)), 20)
         cid = self.store.conversation(pb.user, body.get('conversation_id'), message)
         tasks = pb.list_tasks()
@@ -482,6 +482,24 @@ class Assistant:
                 break
         else:
             raise Error(502, 'AI exceeded tool round limit. No changes applied.')
+        proposal = self.store.proposal(pb.user, cid, operations) if operations else None
+        self.store.message(pb.user, cid, 'assistant', answer)
+        return {'conversation_id': cid, 'answer': answer, 'proposal': proposal}
+
+    def quick(self, pb, body, message):
+        """Handle a common request without the model, or return None."""
+        cid = body.get('conversation_id')
+        history = self.store.history(pb.user, self.store.conversation(pb.user, cid))['messages'] if cid else []
+        answering = bool(history) and history[-1]['role'] == 'assistant' and history[-1]['content'].rstrip().endswith('?')
+        now = quick_requests.local_now(body.get('local_time'), text(body.get('time_zone', 'UTC'), 80))
+        found = quick_requests.handle(message, now, lambda: [t for t in pb.list_tasks() if not t.get('is_note')], answering)
+        if not found:
+            return None
+        self.store.limit('quick-hour:' + pb.user + ':' + str(int(time.time() / 3600)), 200)
+        answer, calls = found
+        operations = [self.validate(pb, name, args, [])[0] for name, args in calls]
+        cid = self.store.conversation(pb.user, cid, message)
+        self.store.message(pb.user, cid, 'user', message)
         proposal = self.store.proposal(pb.user, cid, operations) if operations else None
         self.store.message(pb.user, cid, 'assistant', answer)
         return {'conversation_id': cid, 'answer': answer, 'proposal': proposal}

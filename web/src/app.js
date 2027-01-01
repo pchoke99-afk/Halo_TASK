@@ -1369,8 +1369,11 @@ function renderChat() {
       );
       const fields = operation.arguments?.fields ?? operation.arguments ?? {};
       const details = Object.entries(fields)
-        .filter(([key]) => key !== "task_id")
-        .map(([key, value]) => `${key.replaceAll("_", " ")}: ${String(value)}`)
+        .filter(([key, value]) => key !== "task_id" && value !== "")
+        .map(([key, value]) => {
+          const date = key.endsWith("_at") && parseDate(value);
+          return `${key.replaceAll("_", " ")}: ${date ? formatReminder(date, new Date()) : value}`;
+        })
         .join("\n");
       item.append(element("pre", "", details));
       list.append(item);
@@ -1765,7 +1768,9 @@ document.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 for (const node of document.querySelectorAll("[data-close]"))
-  node.addEventListener("click", () => closeDialog($(`#${node.dataset.close}`)));
+  node.addEventListener("click", () =>
+    closeDialog($(`#${node.dataset.close}`)),
+  );
 for (const node of document.querySelectorAll("[data-view]"))
   node.addEventListener("click", () => {
     state.view = node.dataset.view;

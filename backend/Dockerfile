@@ -1,6 +1,6 @@
 FROM python:3.13-slim
 WORKDIR /app
-COPY service.py /app/service.py
+COPY service.py quick.py /app/
 RUN useradd --uid 10001 --create-home assistant && mkdir /data && chown assistant:assistant /data
 USER assistant
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HISTORY_DB=/data/assistant.sqlite3

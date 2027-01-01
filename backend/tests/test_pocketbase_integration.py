@@ -21,6 +21,7 @@ class Integration(unittest.TestCase):
         here = Path(__file__).parent
         shutil.copy2(here/'fixtures/1790000000_baseline.js',migrations)
         shutil.copy2(here.parents[1]/'pb_migrations/1791676800_task_scheduling.js',migrations)
+        shutil.copy2(here.parents[1]/'pb_migrations/1798300000_reminders_and_files.js',migrations)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0)); port = sock.getsockname()[1]
         cls.base = f'http://127.0.0.1:{port}'
@@ -68,6 +69,15 @@ class Integration(unittest.TestCase):
             pid=self.store.proposal(self.pb.user,self.cid,[op])['id']
             self.assertEqual(self.store.decide(self.pb,pid,True)['status'],'applied')
         with self.assertRaises(Error):self.pb.owned(task_id)
+    def test_instant_request_saves_a_reminder_after_confirmation(self):
+        before=len(self.pb.list_tasks())
+        result=self.a.chat(self.pb,{'message':'remind me to call mom tomorrow at 5pm','local_time':'2027-01-01T19:30:00.000Z','time_zone':'America/New_York'})
+        self.assertEqual(len(self.pb.list_tasks()),before)
+        saved=self.store.decide(self.pb,result['proposal']['id'],True)
+        self.assertEqual(saved['status'],'applied')
+        record=self.pb.owned(saved['results'][0]['id'])
+        self.assertEqual((record['title'],record['remind_at']),('Call mom','2027-01-02 22:00:00.000Z'))
+        self.pb.call('DELETE','/'+record['id'])
     def test_direct_api_cross_user_denied_by_database_rules(self):
         self.assertEqual(self.bob.list_tasks(),[])
         for method,body in [('GET',None),('PATCH',{'title':'Stolen'}),('DELETE',None)]:
