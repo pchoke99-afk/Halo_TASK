@@ -43,10 +43,10 @@ flutter run -d macos --dart-define=AI_BACKEND_URL=http://127.0.0.1:18080
 The assistant is reached through an SSH tunnel, which must be running:
 
 ```sh
-ssh -N -L 18080:127.0.0.1:8080 n8@100.117.123.116
+ssh -N -L 18080:127.0.0.1:8080 YOUR-USER@YOUR-SERVER
 ```
 
-The default PocketBase address is `http://100.117.123.116:8090`, reachable through your Tailscale network. Override `POCKETBASE_URL` and `AI_BACKEND_URL` with `--dart-define`. The AI endpoint must be HTTPS or local loopback HTTP.
+The default PocketBase address is `http://YOUR-SERVER:8090`, reachable through your Tailscale network. Override `POCKETBASE_URL` and `AI_BACKEND_URL` with `--dart-define`. The AI endpoint must be HTTPS or local loopback HTTP.
 
 ## Assistant and Calendar
 
@@ -61,7 +61,7 @@ The default PocketBase address is `http://100.117.123.116:8090`, reachable throu
 On the **Mac**, upload only the backend source:
 
 ```sh
-scp backend/service.py n8@100.117.123.116:services/sync-task-ai/
+scp backend/service.py YOUR-USER@YOUR-SERVER:services/sync-task-ai/
 ```
 
 On **Ubuntu**, update only the assistant container:

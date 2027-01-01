@@ -13,7 +13,7 @@ Artifacts expire after 30 days. After this workflow is merged to `main`, use **R
 
 ## Connect to your existing server
 
-Install Tailscale from its official site on Windows and sign in to the same tailnet as your Ubuntu server. PocketBase remains at `http://100.117.123.116:8090`. Use the same task account to synchronize tasks; each computer keeps its own offline cache.
+Install Tailscale from its official site on Windows and sign in to the same tailnet as your Ubuntu server. PocketBase remains at `http://YOUR-SERVER:8090`. Use the same task account to synchronize tasks; each computer keeps its own offline cache.
 
 The AI backend stays private to your tailnet. The first time you open Ask Halo, choose **Connect to your server** and enter the private `https://….ts.net` address you use for Halo on your phone. Halo checks it and saves it on that device only; it is not part of the app or this repository. Never expose Ollama, or remove the assistant's loopback restriction, to connect a client.
 

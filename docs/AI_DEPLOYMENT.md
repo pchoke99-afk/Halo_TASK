@@ -40,7 +40,7 @@ docker compose ps
 curl http://127.0.0.1:8080/health
 ```
 
-The service is deliberately published on host loopback only. Keep it private: put a TLS reverse proxy with request-size/connection limits in front of loopback, reachable through your tailnet, or configure Tailscale Serve to proxy `http://127.0.0.1:8080`. Do not enable Funnel or a public Internet port. Verify the phone and every desktop have tailnet access. `100.117.123.116` remains a private Tailscale address. Containers need a route to PocketBase through the Ubuntu host's Tailscale connection; verify reachability from inside the container.
+The service is deliberately published on host loopback only. Keep it private: put a TLS reverse proxy with request-size/connection limits in front of loopback, reachable through your tailnet, or configure Tailscale Serve to proxy `http://127.0.0.1:8080`. Do not enable Funnel or a public Internet port. Verify the phone and every desktop have tailnet access. Use the server's private Tailscale address. Containers need a route to PocketBase through the Ubuntu host's Tailscale connection; verify reachability from inside the container.
 
 Back up the `assistant-history` volume while using a consistent SQLite backup or while the service is stopped. Keep both PocketBase and assistant backups private and encrypted. SQLite WAL files belong to the database; never copy just the database during active writes.
 

@@ -110,7 +110,7 @@ def request_json(url, method='GET', body=None, token=None, timeout=10):
 class PocketBase:
     def __init__(self, token, base=None):
         self.token = token
-        self.base = (base or os.environ.get('POCKETBASE_URL', 'http://100.117.123.116:8090')).rstrip('/')
+        self.base = (base or os.environ.get('POCKETBASE_URL', 'http://127.0.0.1:8090')).rstrip('/')
         auth = request_json(self.base + '/api/collections/users/auth-refresh', 'POST', {}, token)
         record = auth.get('record', {})
         self.user = identifier(record.get('id'))

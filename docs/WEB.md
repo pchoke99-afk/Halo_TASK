@@ -58,14 +58,14 @@ The server must remain powered on and connected for synchronization and AI. The 
 From the repository folder on the Mac, upload the update. This changes nothing that is running:
 
 ```sh
-git archive HEAD web notifier pb_hooks pb_migrations deploy | ssh n8@100.117.123.116 \
+git archive HEAD web notifier pb_hooks pb_migrations deploy | ssh YOUR-USER@YOUR-SERVER \
   'rm -rf ~/services/halo-update && mkdir -p ~/services/halo-update && tar x -C ~/services/halo-update'
 ```
 
 Then run it. It asks for the server password:
 
 ```sh
-ssh -t n8@100.117.123.116 'sudo sh ~/services/halo-update/deploy/update-server.sh'
+ssh -t YOUR-USER@YOUR-SERVER 'sudo sh ~/services/halo-update/deploy/update-server.sh'
 ```
 
 It builds everything first, backs up to `~/halo-backups`, rehearses the database change on a copy, and puts the previous version back if a step fails. It also closes public sign-ups, restricts the database folder to root, and keeps completed tasks for one week.
