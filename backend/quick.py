@@ -53,6 +53,11 @@ LIST = re.compile(r"(?:show|list|see|what are)(?: me)?(?: all)?(?: of)? my (?:op
                   r"|what(?:'s| is) (?:on my (?:list|plate)|left(?: to do)?)|what do i have(?: left)? to do", re.I)
 FIRST = re.compile(r'what (?:should|do) i (?:do|work on|start(?: with)?|focus on)(?: first| next| now)?'
                    r"|what(?:'s| is) (?:next|most important|first)", re.I)
+SPAN_OF_DAYS = r"(?: (?:on |for |in |over )?(?P<range>today|tonight|tomorrow|this week|next week|the next (?:week|two weeks)))?"
+BUSY = re.compile(r"(?:when am i|am i) (?P<state>busy|free|available)(?: next)?" + SPAN_OF_DAYS +
+                  r"|(?:what(?:'s| is)|show me|check)(?: on)? my (?:google )?(?:calendar|schedule)" + SPAN_OF_DAYS.replace('<range>', '<range2>'), re.I)
+WORK = re.compile(r"(?:when do i|do i)(?: have(?: to| a| my)?)? (?P<what>work|shifts?|class(?:es)?|meetings?)(?: next)?" + SPAN_OF_DAYS +
+                  r"|(?:when(?:'s| is| are)|what(?:'s| is| are)) my (?:next )?(?P<what2>work|shifts?|class(?:es)?|meetings?)(?: schedule| hours| times?)?" + SPAN_OF_DAYS.replace('<range>', '<range2>'), re.I)
 THANKS = re.compile(r'(?:ok(?:ay)?,? )?(?:thanks|thank you|thx|ty)(?:,? (?:so much|a lot|halo|that helps|that helped))*', re.I)
 VAGUE = re.compile(r'(?:it|that|this|them|those|these|one|everything|all|both|all (?:of )?.+|every .+|both .+|something|stuff)', re.I)
 DONE_VERB = 'mark as done'
@@ -155,7 +160,42 @@ def matching(name, tasks):
 
 def spoken(value, now):
     day = {0: 'today', 1: 'tomorrow'}.get((value.date() - now.date()).days) or f'{value:%A, %B} {value.day}'
-    return f"{day} at {value.hour % 12 or 12}:{value:%M} {'AM' if value.hour < 12 else 'PM'}"
+    return f'{day} at {hour(value)}'
+
+
+def hour(value):
+    return f"{value.hour % 12 or 12}:{value:%M} {'AM' if value.hour < 12 else 'PM'}"
+
+
+def busy_times(busy, now):
+    """One line per day, on the user's own clock. busy: (start, end) pairs with time zones."""
+    days = {}
+    for start, end in sorted((a.astimezone(now.tzinfo), b.astimezone(now.tzinfo)) for a, b in busy):
+        if start.date() == end.date():
+            shown = f'{hour(start)} to {hour(end)}'
+        elif start.time() == end.time() == dt.time() and (end.date() - start.date()).days == 1:
+            shown = 'all day'
+        else:
+            shown = f'{hour(start)} to {hour(end)} on {end:%A, %B} {end.day}'
+        days.setdefault(start.date(), []).append(shown)
+    return [f'{day:%A, %B} {day.day}: ' + ', '.join(times) for day, times in days.items()]
+
+
+def calendar(found, busy, now):
+    """Busy times for the days asked about. Event names are never available here."""
+    asked, what = group(found, 'range').lower(), group(found, 'what').lower()
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    first, count = {'today': (0, 1), 'tonight': (0, 1), 'tomorrow': (1, 1), 'this week': (0, 7 - now.weekday()),
+                    'next week': (7 - now.weekday(), 7), 'the next week': (0, 7)}.get(asked, (0, 15))
+    start, end = midnight + dt.timedelta(days=first), midnight + dt.timedelta(days=first + count)
+    lines = busy_times([(a, b) for a, b in busy if a < end and b > start], now)
+    period = asked or 'the next two weeks'
+    if not lines:
+        return f'Your main Google calendar shows nothing for {period}.'
+    answer = f'Your calendar is busy at these times ({period}):\n' + '\n'.join('• ' + line for line in lines)
+    if what:
+        answer += "\nI can't see event names, so I can't tell which of these are " + {'work': 'work', 'shift': 'shifts', 'class': 'classes', 'meeting': 'meetings'}.get(what, what) + '.'
+    return answer
 
 
 def when_due(task, now):
@@ -222,10 +262,11 @@ def change(name, tasks, now, call, verb):
     return f'I\'ll {verb} "{found[0]["title"]}" once you approve.', [call(found[0]['id'])]
 
 
-def handle(message, now, load_tasks, answering=False):
+def handle(message, now, load_tasks, answering=False, busy=None):
     """(answer, [(tool name, arguments)]) or None to use the model.
 
     answering: the assistant just asked something, so "I have to ..." may be a reply to it.
+    busy: (start, end) pairs from a connected calendar, or None.
     """
     message = message.replace('\u2019', "'").strip()
     if '\n' in message or len(message) > 300 or re.search(r'\b(?:description|because|instead|unless)\b|[.!?;] \S', message, re.I):
@@ -236,6 +277,13 @@ def handle(message, now, load_tasks, answering=False):
 
     if THANKS.fullmatch(message):
         return "You're welcome.", []
+
+    found = BUSY.fullmatch(message)
+    if found and busy is None:
+        return 'Your calendar isn\'t connected on this device. Choose Connect Calendar above, then ask again.', []
+    found = found or WORK.fullmatch(message)
+    if found and busy is not None:
+        return calendar(found, busy, now), []
 
     first = REMIND_FIRST.fullmatch(message)
     if first:

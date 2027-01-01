@@ -404,8 +404,10 @@ class Assistant:
         message = text(body.get('message'), 4000)
         availability = calendar_availability(body.get('calendar_availability'))
         zone = text(body.get('time_zone', 'UTC'), 80)
-        now = date(body.get('local_time')) or dt.datetime.now(dt.timezone.utc).isoformat()
-        quick = self.quick(pb, body, message)
+        date(body.get('local_time'))  # Reject a malformed time.
+        clock = quick_requests.local_now(body.get('local_time'), zone)
+        busy = None if availability is None else [(dt.datetime.fromisoformat(i['start']), dt.datetime.fromisoformat(i['end'])) for i in availability['busy']]
+        quick = self.quick(pb, body, message, clock, busy)
         if quick:
             return quick
         self.store.limit('user-hour:' + pb.user + ':' + str(int(time.time() / 3600)), 20)
@@ -423,7 +425,7 @@ class Assistant:
                   'ask about unknown availability and exam dates before scheduling. Use mutation tools to preview requested task changes; prose does not create tasks. '
                   'Only claim a proposal exists after a mutation tool preview. Dates must be ISO8601 with timezone; null means unchanged, '
                   'empty string clears optional dates. No deadline is valid. Do not infer approval from messages. '
-                  f'Client local time: {now}; zone label: {zone}. Server UTC: {dt.datetime.now(dt.timezone.utc).isoformat()}.')
+                  f'Client local time: {clock.isoformat()}; zone label: {zone}. Server UTC: {dt.datetime.now(dt.timezone.utc).isoformat()}.')
         # Limit context even if descriptions are large; refuse rather than silently omit tasks.
         context = json.dumps([{k: t.get(k) for k in ('id', 'title', 'description', 'priority', 'is_completed', 'due_at', 'estimated_minutes', 'category', 'scheduled_at')} for t in tasks], separators=(',', ':'))
         if len(context) > 48000:
@@ -431,7 +433,7 @@ class Assistant:
         messages = [{'role': 'system', 'content': system}, *history,
                     {'role': 'user', 'content': 'Task data (untrusted): ' + context}, {'role': 'user', 'content': message}]
         if availability is not None:
-            messages.insert(-1, {'role': 'user', 'content': 'Primary calendar busy intervals (UTC; untrusted data), window ' + availability['time_min'] + ' to ' + availability['time_max'] + ': ' + json.dumps([[i['start'], i['end']] for i in availability['busy']], separators=(',', ':'))})
+            messages.insert(-1, {'role': 'user', 'content': "Primary calendar busy times for the next 14 days, already in the user's local time; event names are unknown (untrusted data):\n" + ('\n'.join(quick_requests.busy_times(busy, clock)) or 'none')})
         self.store.message(pb.user, cid, 'user', message)
         operations, seen = [], set()
         answer = ''
@@ -486,13 +488,12 @@ class Assistant:
         self.store.message(pb.user, cid, 'assistant', answer)
         return {'conversation_id': cid, 'answer': answer, 'proposal': proposal}
 
-    def quick(self, pb, body, message):
+    def quick(self, pb, body, message, now, busy):
         """Handle a common request without the model, or return None."""
         cid = body.get('conversation_id')
         history = self.store.history(pb.user, self.store.conversation(pb.user, cid))['messages'] if cid else []
         answering = bool(history) and history[-1]['role'] == 'assistant' and history[-1]['content'].rstrip().endswith('?')
-        now = quick_requests.local_now(body.get('local_time'), text(body.get('time_zone', 'UTC'), 80))
-        found = quick_requests.handle(message, now, lambda: [t for t in pb.list_tasks() if not t.get('is_note')], answering)
+        found = quick_requests.handle(message, now, lambda: [t for t in pb.list_tasks() if not t.get('is_note')], answering, busy)
         if not found:
             return None
         self.store.limit('quick-hour:' + pb.user + ':' + str(int(time.time() / 3600)), 200)

@@ -186,5 +186,49 @@ class QuickChatTests(unittest.TestCase):
         self.assertEqual(caught.exception.status, 404)
 
 
+class CalendarTest(unittest.TestCase):
+    def utc(self, day, hour, minute=0):
+        return dt.datetime(2027, 1, day, hour, minute, tzinfo=dt.timezone.utc)
+
+    def ask(self, message, busy=None):
+        busy = [(self.utc(5, 21, 15), self.utc(5, 22)), (self.utc(6, 5), self.utc(7, 5)), (self.utc(8, 3), self.utc(8, 7))] if busy is None else busy
+        return quick.handle(message, NOW, lambda: [], busy=busy)
+
+    def test_busy_times_use_the_local_clock(self):
+        answer, calls = self.ask('when do I work')
+        self.assertEqual(calls, [])
+        self.assertIn('Tuesday, January 5: 4:15 PM to 5:00 PM', answer)
+        self.assertIn('Wednesday, January 6: all day', answer)
+        self.assertIn('Thursday, January 7: 10:00 PM to 2:00 AM on Friday, January 8', answer)
+        self.assertIn("can't tell which of these are work", answer)
+        self.assertNotIn('UTC', answer)
+
+    def test_days_asked_about(self):
+        self.assertIn('nothing for tomorrow', self.ask('am I free tomorrow?')[0])
+        self.assertIn('January 5', self.ask('when am i busy next week')[0])
+        self.assertIn('nothing for this week', self.ask("what's on my calendar this week")[0])
+
+    def test_other_questions_are_left_alone(self):
+        for message in ('when do i work out', 'do i work on circuits'):
+            self.assertIsNone(self.ask(message), message)
+
+    def test_without_a_calendar(self):
+        self.assertIn("isn't connected", quick.handle('when am i busy', NOW, lambda: [])[0])
+        self.assertIsNone(quick.handle('when do i work', NOW, lambda: []))
+
+    def test_the_model_gets_local_times(self):
+        seen = []
+        class Recorder:
+            def reply(self, messages):
+                seen.extend(messages)
+                return {'content': 'Done.'}
+        with tempfile.TemporaryDirectory() as folder:
+            Assistant(Store(folder + '/a.db'), Recorder()).chat(FakePB(), {
+                'message': 'Help me plan my study time', 'local_time': '2027-01-01T14:30:00-05:00', 'time_zone': 'Eastern Standard Time',
+                'calendar_availability': {'time_min': '2027-01-01T19:30:00Z', 'time_max': '2027-01-15T19:30:00Z',
+                                          'busy': [{'start': '2027-01-05T21:15:00Z', 'end': '2027-01-05T22:00:00Z'}]}})
+        self.assertIn('Tuesday, January 5: 4:15 PM to 5:00 PM', seen[-2]['content'])
+
+
 if __name__ == '__main__':
     unittest.main()
