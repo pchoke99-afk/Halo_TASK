@@ -68,7 +68,7 @@ class GoogleCalendarConnection {
       } else {
         request.response.headers.contentType = ContentType.html;
         request.response.write(
-          '<html><body>You can return to Sync Task App.</body></html>',
+          '<html><body>You can return to Halo Sync.</body></html>',
         );
         if (!code.isCompleted) {
           if (params['code']?.isNotEmpty == true) {

@@ -55,7 +55,7 @@ class ReminderScheduler {
             requestBadgePermission: false,
           ),
           windows: WindowsInitializationSettings(
-            appName: 'Halo',
+            appName: 'Halo Sync',
             appUserModelId: 'Halo.Tasks.Desktop',
             guid: '6f3b0c5e-2d0a-4a43-9c37-5b7a1f0e8d24',
             groupName: 'reminders',

@@ -121,7 +121,7 @@ class SyncTaskApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Halo',
+      title: 'Halo Sync',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
       home: SessionGate(
