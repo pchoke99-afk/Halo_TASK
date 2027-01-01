@@ -93,7 +93,7 @@ Desktop OAuth credentials cannot be reused here. In your existing Google Cloud p
 2. Google Auth Platform → Clients → Create client → **Web application**.
 3. Add your exact Tailscale HTTPS origin under **Authorized JavaScript origins** (no path or trailing slash). This browser token flow does not use a client secret or a redirect endpoint.
 4. Add your Google account under Audience → Test users while the OAuth app is in testing.
-5. Copy only the **client ID** into Sync Task's Settings, save it, then open Halo and select **Connect Calendar**.
+5. Copy only the **client ID** into Halo Sync's Settings, save it, then open Halo and select **Connect Calendar**.
 
 Google credentials/tokens are not synced from the desktop Keychain. The public client ID is saved locally; Google access tokens remain in memory until expiry, sign-out, or page reload. Only primary-calendar busy intervals for the next 14 days go to the assistant, never Google tokens or event names. Reconnect Calendar when the token expires.
 

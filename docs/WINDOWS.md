@@ -5,7 +5,7 @@
 1. Open https://github.com/pchoke99-afk/Halo_TASK/actions/workflows/windows.yml.
 2. Select the newest successful **Desktop builds** run.
 3. Sign in to GitHub and download **Halo-Setup** under Artifacts.
-4. Open the download and run `Halo-Setup.exe`. It installs for your Windows account only, adds Halo to the Start menu, and keeps your tasks and sign-in when you install a newer version over it. It is for Windows x64 and is not code-signed, so Windows may ask before running it.
+4. Open the download and run `Halo-Setup.exe`. It installs for your Windows account only, adds Halo Sync to the Start menu, and keeps your tasks and sign-in when you install a newer version over it. It is for Windows x64 and is not code-signed, so Windows may ask before running it.
 
 **Sync-Task-Windows-x64** holds the same app as a folder to run without installing.
 

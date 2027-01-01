@@ -63,7 +63,7 @@ jobs:
             $setup = Start-Process installer/Halo-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
             if ($setup.ExitCode) { throw "Install $round failed: $($setup.ExitCode)" }
           }
-          if (!(Test-Path "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/Halo.lnk")) { throw 'No Start menu shortcut' }
+          if (!(Test-Path "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/Halo Sync.lnk")) { throw 'No Start menu shortcut' }
           $halo = Start-Process "$app/sync_task_app.exe" -PassThru
           Start-Sleep 15
           if ($halo.HasExited) { throw "Halo closed by itself: $($halo.ExitCode)" }
