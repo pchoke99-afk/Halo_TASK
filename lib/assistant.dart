@@ -13,8 +13,27 @@ import 'app_theme.dart';
 import 'assistant_media.dart';
 import 'assistant_rings.dart';
 import 'google_calendar.dart';
+import 'session.dart';
 
 const assistantUrl = String.fromEnvironment('AI_BACKEND_URL');
+const _addressKey = 'halo_server_address';
+
+/// The assistant's address for the private web address typed by the user.
+/// Sign-in tokens are sent there, so only Tailscale HTTPS names are accepted.
+String? assistantAddress(String typed) {
+  var text = typed.trim();
+  if (!text.contains('://')) text = 'https://$text';
+  final uri = Uri.tryParse(text);
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      !uri.host.endsWith('.ts.net') ||
+      uri.userInfo.isNotEmpty ||
+      uri.port != 443) {
+    return null;
+  }
+  return 'https://${uri.host}/ai';
+}
+
 String operationLabel(dynamic name) =>
     const {
       'create_task': 'Create',
@@ -57,7 +76,47 @@ class AssistantClient {
       endpoint = endpoint ?? assistantUrl;
   final PocketBase pb;
   final http.Client transport;
-  final String endpoint;
+  String endpoint;
+
+  /// Uses the address saved on this device, which never ships with the app.
+  Future<void> loadAddress() async {
+    try {
+      final saved = assistantAddress(
+        await secureAuth.read(key: _addressKey) ?? '',
+      );
+      if (saved != null) endpoint = saved;
+    } catch (_) {
+      // Without the saved address, the one the app was built with still applies.
+    }
+  }
+
+  /// Checks that Halo answers at [typed] before keeping it.
+  Future<void> saveAddress(String typed) async {
+    final address = assistantAddress(typed);
+    if (address == null) {
+      throw StateError(
+        'Use your private Halo address. It starts with https:// and ends with .ts.net.',
+      );
+    }
+    var found = false;
+    try {
+      final response = await transport
+          .get(Uri.parse('$address/health'))
+          .timeout(const Duration(seconds: 15));
+      found =
+          response.statusCode == 200 &&
+          (jsonDecode(response.body) as Map)['status'] == 'ok';
+    } catch (_) {
+      // Any failure means Halo is not there; the message below covers it.
+    }
+    if (!found) {
+      throw StateError(
+        'Halo did not answer at that address. Check the spelling and that Tailscale is connected.',
+      );
+    }
+    await secureAuth.write(key: _addressKey, value: address);
+    endpoint = address;
+  }
 
   Future<Map<String, dynamic>> request(
     String path, {
@@ -183,6 +242,78 @@ class _AssistantScreenState extends State<AssistantScreen> {
     }
   }
 
+  Future<void> _setAddress() async {
+    final address = TextEditingController();
+    String? error;
+    var checking = false;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          Future<void> save() async {
+            update(() {
+              checking = true;
+              error = null;
+            });
+            try {
+              await widget.client.saveAddress(address.text);
+              if (context.mounted) Navigator.pop(context, true);
+            } catch (problem) {
+              if (!context.mounted) return;
+              update(() {
+                checking = false;
+                error = problem is StateError
+                    ? problem.message
+                    : 'The address could not be saved on this device.';
+              });
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('Connect to your server'),
+            content: SizedBox(
+              width: 400,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Enter the address you use to open Halo on your phone. It is saved only on this device.',
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: address,
+                    autofocus: true,
+                    enabled: !checking,
+                    keyboardType: TextInputType.url,
+                    onSubmitted: (_) => save(),
+                    decoration: InputDecoration(
+                      labelText: 'Halo address',
+                      hintText: 'https://….ts.net',
+                      errorText: error,
+                      errorMaxLines: 3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: checking ? null : save,
+                child: Text(checking ? 'Checking' : 'Connect'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (saved == true && mounted) await _run(_list);
+  }
+
   Future<void> _calendarSettings() async {
     if (!_calendarConnected) {
       await _connectCalendar();
@@ -218,6 +349,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   List<Map<String, dynamic>> _conversations = [];
   String? _conversation;
   String? _error;
+  bool _unreachable = false;
   bool _busy = false;
   bool _hasOlder = false;
   final _media = const AssistantMedia();
@@ -226,7 +358,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   bool _listening = false;
   bool _mediaBusy = false;
   bool get _supportsMedia => _media.isSupported;
-  bool get _supportsCalendar =>
+  bool get _isDesktop =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.macOS ||
           defaultTargetPlatform == TargetPlatform.windows);
@@ -282,10 +414,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
       widget.client.pb.authStore.record?.id ?? '',
     );
     _run(() async {
-      await _list();
-      if (_supportsCalendar) {
-        final connected = await _calendar.isConnected;
-        if (mounted) setState(() => _calendarConnected = connected);
+      if (_isDesktop) await widget.client.loadAddress();
+      try {
+        await _list();
+      } finally {
+        if (_isDesktop) {
+          final connected = await _calendar.isConnected;
+          if (mounted) setState(() => _calendarConnected = connected);
+        }
       }
     });
   }
@@ -295,14 +431,16 @@ class _AssistantScreenState extends State<AssistantScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _unreachable = false;
     });
     try {
       await action();
     } catch (error) {
       if (mounted) {
-        setState(
-          () => _error = error is StateError ? error.message.toString() : 'The assistant is unavailable. Check your server connection and try again.',
-        );
+        setState(() {
+          _unreachable = error is! StateError;
+          _error = error is StateError ? error.message.toString() : 'The assistant is unavailable. Check your server connection and try again.';
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -492,7 +630,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
           constraints: const BoxConstraints(maxWidth: 900),
           child: Column(
             children: [
-              if (_supportsCalendar)
+              if (_isDesktop)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Padding(
@@ -572,6 +710,17 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     _error!,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              if (_unreachable && _isDesktop)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: OutlinedButton(
+                      onPressed: _busy ? null : _setAddress,
+                      child: const Text('Connect to your server'),
                     ),
                   ),
                 ),

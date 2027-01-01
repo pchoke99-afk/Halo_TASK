@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -22,6 +23,7 @@ void main() {
       '$platform dictation creates a draft without sending a request',
       (tester) async {
         debugDefaultTargetPlatformOverride = platform;
+        FlutterSecureStorage.setMockInitialValues({});
         addTearDown(() => debugDefaultTargetPlatformOverride = null);
         const channel = MethodChannel('sync_task/assistant_media');
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

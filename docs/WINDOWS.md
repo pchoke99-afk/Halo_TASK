@@ -15,13 +15,9 @@ Artifacts expire after 30 days. After this workflow is merged to `main`, use **R
 
 Install Tailscale from its official site on Windows and sign in to the same tailnet as your Ubuntu server. PocketBase remains at `http://100.117.123.116:8090`. Use the same task account to synchronize tasks; each computer keeps its own offline cache.
 
-The AI backend remains private on Ubuntu loopback. Open PowerShell and leave this connection running while using the chatbot:
+The AI backend stays private to your tailnet. The first time you open Ask Halo, choose **Connect to your server** and enter the private `https://….ts.net` address you use for Halo on your phone. Halo checks it and saves it on that device only; it is not part of the app or this repository. Never expose Ollama, or remove the assistant's loopback restriction, to connect a client.
 
-```powershell
-ssh -N -L 18080:127.0.0.1:8080 n8@100.117.123.116
-```
-
-If `ssh` is unavailable, install the Windows **OpenSSH Client** optional feature. Authenticate to your Ubuntu account. Closing this PowerShell connection disconnects the AI assistant; it does not delete tasks. The ZIP is built with `AI_BACKEND_URL=http://127.0.0.1:18080`. Never expose Ollama or remove the assistant's loopback restriction just to connect a client.
+Without the web app's address, an SSH tunnel to port 18080 still works, because the app is built with `AI_BACKEND_URL=http://127.0.0.1:18080` as its fallback.
 
 ## Supported features
 
