@@ -181,6 +181,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(mock.call_count, 1)
             self.assertEqual(mock.call_args.args[0], 'http://localhost:11434/api/chat')
             self.assertIn('format', mock.call_args.args[2])
+            self.assertIs(mock.call_args.args[2]['think'], False)
             self.assertEqual(result['proposal']['operations'][0]['preview_title'], 'Study PEE2')
             self.assertEqual(self.pb.executed, [])
     def test_ollama_question_has_answer_without_proposal(self):

@@ -261,6 +261,11 @@ class Provider:
             'Return a JSON object with answer and operations, following the supplied schema. '
             'For questions, answer or ask for missing details and return operations: []. '
             'For requested task creation or changes, return the corresponding operations. '
+            'If the user mentions something to do, buy or remember, return one create_task per thing right away, '
+            'copying any details they gave into the description. A date, time or duration is never required, so do not ask for one. '
+            'You cannot set alarms; if they want a reminder time, say they can set it on the task in Halo. '
+            'If they say they finished a listed task, return complete_task for it. '
+            'When asked what to do first, name a task from the task data. '
             'create_task arguments contain fields; update_task contains task_id and fields; '
             'complete_task and delete_task contain task_id. Use only actual task IDs from task data. '
             'Never fabricate IDs or infer approval. These operations are proposals, never saved changes. '
@@ -276,6 +281,8 @@ class Provider:
         data = request_json(root + '/api/chat', 'POST', {
             'model': model, 'messages': native_messages, 'stream': False,
             'format': output_schema,
+            # Reasoning models would otherwise spend the output limit thinking.
+            'think': False,
             'options': {'temperature': 0, 'num_predict': int(os.environ.get('MAX_OUTPUT_TOKENS', '1200'))},
         }, timeout=360)
         try:
